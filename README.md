@@ -12,9 +12,21 @@ bun start -m tokens -t codex # ...and the tool: claude | codex | all
 bun start -m prompts,sessions,ai  # several metrics in one graph
 ```
 
-With a comma list of metrics, each day becomes a run of bars, one per metric in the order given: a bar's height is that metric's level and its colour is the metric's. A legend under the graph names the bars, and the summary shows active days and streaks per metric. `--svg` draws the same bars, with one tooltip per day listing every metric.
-
 Run `bun start --help` for all flags.
+
+### Combined graphs
+
+`-m` takes a comma list of metrics, agent and git ones mixed, and draws them as one graph. It works the same everywhere `-m` does: the terminal graph, `--svg`, `bun run svg`, `bun run svg:all` and the TUI's `/metric`.
+
+```sh
+bun start -m sessions,commits,ai --svg out/combined.svg
+bun run svg:combined               # the same for 53 weeks, into out/tigergrid-combined.svg
+bun run svg:combined -m prompts,ai # another list, same file
+```
+
+Each day becomes a run of bars, one per metric in the order given. A bar's colour is the metric's and its height is the metric's level, 0 to 4; level 0 is a thin grey baseline. Levels are quartiles per metric, so a bar compares that day with the metric's other days, not with the other metrics: a full commit bar next to a half prompt bar is a busy commit day and an ordinary prompt day.
+
+In the terminal, a legend under the graph names the bars and the summary shows active days and streaks per metric. The SVG card has the title, each metric's total in one line, the bars and the legend; hovering a day shows one tooltip with every metric's count. `-t` filters only the agent metrics (prompts, sessions, tokens), since commits come from git, and the title names both: `Agent activity · Codex + git`. A list of git metrics alone is titled `Git activity`. `--cells` shapes single-metric graphs and has no effect here.
 
 ### Interactive
 
@@ -31,6 +43,7 @@ bun start -i -m tokens -t codex   # the other flags set where it starts
 | ----------------- | ----------------------------------------------------------------------------------------------------------- |
 | `bun run svg`     | `out/tigergrid.svg`, 53 weeks of prompts. Extra flags pass through: `bun run svg -m tokens -t claude`       |
 | `bun run svg:all` | `out/tigergrid-<metric>.svg` for all five metrics. Extra flags pass through: `bun run svg:all --cells wide`. `-m prompts,sessions,ai` writes just those, plus their combined graph `tigergrid-prompts-sessions-ai.svg` |
+| `bun run svg:combined` | `out/tigergrid-combined.svg`, 53 weeks of agent sessions, commits and AI-assisted commits as one [combined graph](#combined-graphs). Extra flags pass through; a `-m` list replaces the three: `bun run svg:combined -m prompts,ai` |
 | `bun run json`    | `out/tigergrid.json`, per-day sessions/prompts/tokens/commits/projects. Flags pass through too.             |
 
 SVGs follow the viewer's `prefers-color-scheme`. Each metric has its own colour: lime (prompts), blue (sessions), violet (tokens), mint (commits), rose (AI-assisted commits). Light ramps run from pastel tag fills to saturated tag text; dark ramps go from dim tints to neon on a near-black card. Colours live in `PALETTES` / `THEME` in `src/grid.ts`.
