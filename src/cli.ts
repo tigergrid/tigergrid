@@ -23,6 +23,7 @@ Usage: tigergrid [options]
   -w, --weeks <n>       weeks to show (default: fit terminal, max 53)
   -r, --git-root <dir>  where to look for git repos, repeatable      (default: ~)
   -a, --author <pat>    git author filter, repeatable                (default: git config user.email)
+                        given authors replace the default: list your own email too to keep it
       --claude-dir <d>  Claude Code projects dir                     (default: ~/.claude/projects)
       --codex-dir <d>   Codex home dir                               (default: ~/.codex)
       --config <file>   settings file                                (default: ~/.config/tigergrid/config.json)
@@ -35,7 +36,8 @@ Usage: tigergrid [options]
   -v, --version         print the version and the commit it was built from
   -h, --help
 
-Sources: Claude Code transcripts, Codex rollouts, and git repos under --git-root.
+Sources: Claude Code transcripts, Codex rollouts, and git repos up to 4 levels under --git-root,
+plus every checked-out submodule of those, however deep.
 Settings: a flag beats the config file, which beats the default. A repeatable flag replaces the
 file's whole list: with -r ~/work, only ~/work is searched. See config.example.json.
 "tokens" counts fresh tokens (uncached input + cache writes + output); cache reads are excluded.

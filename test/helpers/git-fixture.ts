@@ -75,3 +75,59 @@ export function buildGitFixture(): { root: string; cleanup: () => void } {
 	}
 	return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
+
+/**
+ * Build a polyrepo layout for the repo discovery tests, under a fresh temp directory:
+ *
+ *   root/mono                          repo
+ *   root/mono/apps/inner               plain repo nested inside mono (depth 3)
+ *   root/mono/libs/shallow             submodule within the walk's depth (depth 3)
+ *   root/mono/vendor/a/b/c/d/sub       submodule far below the depth limit (depth 7)
+ *   root/mono/vendor/a/b/c/d/sub/x/y/z/leaf    that submodule's own submodule
+ *   root/mono/vendor/ghost             submodule listed in .gitmodules but never checked out
+ *   root/far/a/b/c/lost                plain repo past depth 4
+ *
+ * The submodules' upstreams live in a sibling directory outside `root`, so only the checkouts
+ * are scanned. Every commit is one empty commit by dev@acme.test.
+ *
+ * @returns the scan root and a cleanup function that deletes it and the upstreams.
+ * Called by: test/git.test.ts.
+ * Calls: git, identity, mkdtempSync, mkdirSync, rmSync.
+ */
+export function buildPolyFixture(): { root: string; cleanup: () => void } {
+	const base = mkdtempSync(join(tmpdir(), 'tigergrid-poly-'));
+	const root = join(base, 'root');
+	const upstream = join(base, 'upstream');
+	const me = { author: 'dev@acme.test', date: '2026-09-08T10:00:00Z' };
+	// Local paths as submodule URLs need file:// allowed since git 2.38.
+	const submodule = ['-c', 'protocol.file.allow=always', 'submodule'];
+	/** Create a repo at `path` with one commit. */
+	const repo = (path: string) => {
+		mkdirSync(path, { recursive: true });
+		git(path, ['init', '-q', '-b', 'main']);
+		git(path, ['commit', '-q', '--allow-empty', '-m', 'init'], identity(me));
+	};
+	/** Add `source` as a submodule of `parent` at `path` and commit it. */
+	const addSubmodule = (parent: string, source: string, path: string) => {
+		git(parent, [...submodule, 'add', '-q', source, path]);
+		git(parent, ['commit', '-q', '-m', `add ${path}`], identity(me));
+	};
+
+	repo(join(upstream, 'leaf'));
+	repo(join(upstream, 'sub'));
+	addSubmodule(join(upstream, 'sub'), join(upstream, 'leaf'), 'x/y/z/leaf');
+	repo(join(upstream, 'shallow'));
+	repo(join(upstream, 'ghost'));
+
+	const mono = join(root, 'mono');
+	repo(mono);
+	addSubmodule(mono, join(upstream, 'shallow'), 'libs/shallow');
+	addSubmodule(mono, join(upstream, 'sub'), 'vendor/a/b/c/d/sub');
+	addSubmodule(mono, join(upstream, 'ghost'), 'vendor/ghost');
+	git(mono, [...submodule, 'update', '-q', '--init', '--recursive']);
+	// De-initialise one submodule: still listed in .gitmodules, but no checkout and no .git.
+	git(mono, [...submodule, 'deinit', '-q', '--force', 'vendor/ghost']);
+	repo(join(mono, 'apps', 'inner'));
+	repo(join(root, 'far', 'a', 'b', 'c', 'lost'));
+	return { root, cleanup: () => rmSync(base, { recursive: true, force: true }) };
+}

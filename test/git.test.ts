@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Days } from '../types/days';
-import { loadGit } from '../src/sources/git';
-import { buildGitFixture } from './helpers/git-fixture';
+import { join, relative } from 'node:path';
+import { findRepos, loadGit } from '../src/sources/git';
+import { buildGitFixture, buildPolyFixture } from './helpers/git-fixture';
 
 const SINCE = '2026-09-01';
 const ME = ['dev@acme.test'];
@@ -50,5 +51,26 @@ describe('loadGit edge cases', () => {
 		const days: Days = new Map();
 		expect(await loadGit(days, SINCE, ['test/fixtures/does-not-exist'], ME)).toBe(0);
 		expect(days.size).toBe(0);
+	});
+});
+
+describe('repo discovery in a polyrepo', () => {
+	const fixture = buildPolyFixture();
+	afterAll(() => fixture.cleanup());
+
+	test('walks into repos to depth 4 and follows every checked-out submodule at any depth', async () => {
+		const found = (await findRepos(fixture.root, 4)).map((repo) => relative(fixture.root, repo));
+		expect([...new Set(found)].sort()).toEqual([
+			'mono',
+			'mono/apps/inner',
+			'mono/libs/shallow',
+			'mono/vendor/a/b/c/d/sub',
+			'mono/vendor/a/b/c/d/sub/x/y/z/leaf'
+		]);
+	});
+
+	test('counts a repo reached twice, or under overlapping roots, once', async () => {
+		const days: Days = new Map();
+		expect(await loadGit(days, SINCE, [fixture.root, join(fixture.root, 'mono')], ME)).toBe(5);
 	});
 });
