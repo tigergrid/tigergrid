@@ -84,7 +84,10 @@ class Session {
 			}
 		});
 		const { CI: _ci, NO_COLOR: _noColor, ...env } = process.env;
-		this.proc = Bun.spawn([...COMMAND, ...ARGS], { terminal: this.terminal, env: { ...env, COLORTERM: 'truecolor' } });
+		this.proc = Bun.spawn([...COMMAND, ...ARGS], {
+			terminal: this.terminal,
+			env: { ...env, COLORTERM: 'truecolor', XDG_CONFIG_HOME: '/nonexistent' }
+		});
 	}
 
 	/**

@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { JsonDay } from '../types/cli';
+import { loadConfig } from '../src/config';
 import { buildGitFixture } from './helpers/git-fixture';
 
 // End-to-end: run the real CLI against all fixtures. The window is 520 weeks so the
@@ -27,9 +28,14 @@ const FIXTURE_ARGS = [
 	'dev@acme.test'
 ];
 
-/** Run the CLI with plain output; returns exit code, stdout and stderr. */
+/**
+ * Run the CLI with plain output; returns exit code, stdout and stderr. XDG_CONFIG_HOME points at
+ * a directory with no config, so the developer's own ~/.config/tigergrid/config.json can't leak in.
+ */
 function cli(...args: string[]) {
-	const result = Bun.spawnSync(['bun', 'src/cli.ts', ...args], { env: { ...process.env, NO_COLOR: '1' } });
+	const result = Bun.spawnSync(['bun', 'src/cli.ts', ...args], {
+		env: { ...process.env, NO_COLOR: '1', XDG_CONFIG_HOME: join(out, 'no-config') }
+	});
 	return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }
 
@@ -115,7 +121,7 @@ describe('argument errors', () => {
 	test('--help prints usage', () => {
 		const result = cli('--help');
 		expect(result.code).toBe(0);
-		expect(result.stdout).toStartWith('TigerGrid — a contribution graph');
+		expect(result.stdout).toStartWith('TigerGrid — contribution graphs');
 	});
 
 	test('an unknown metric exits 1 with a message', () => {
@@ -187,5 +193,69 @@ describe('argument errors', () => {
 	test('--weeks must be a positive integer', () => {
 		expect(cli('-w', '0').stderr).toContain('--weeks must be a positive integer');
 		expect(cli('-w', 'two').code).toBe(1);
+	});
+});
+
+describe('config file', () => {
+	/** Write a config file into the temp dir; returns its path. */
+	function config(name: string, settings: unknown): string {
+		const path = join(out, name);
+		writeFileSync(path, typeof settings === 'string' ? settings : JSON.stringify(settings));
+		return path;
+	}
+
+	/** The --json rows of a run: our own output, whose shape types/cli.ts defines. */
+	const rowsOf = (stdout: string) => JSON.parse(stdout) as JsonDay[];
+
+	const fromFlags = rowsOf(cli('--json', ...FIXTURE_ARGS).stdout);
+
+	test('sets every source the flags do', () => {
+		const path = config('all.json', {
+			gitRoots: [git.root],
+			authors: ['dev@acme.test'],
+			claudeDir: join(process.cwd(), 'test/fixtures/claude'),
+			codexDir: join(process.cwd(), 'test/fixtures/codex')
+		});
+		const result = cli('--json', '-w', '520', '--config', path);
+		expect(result.code).toBe(0);
+		expect(rowsOf(result.stdout)).toEqual(fromFlags);
+	});
+
+	test('is read from $XDG_CONFIG_HOME/tigergrid/config.json by default', () => {
+		const xdg = join(out, 'xdg');
+		mkdirSync(join(xdg, 'tigergrid'), { recursive: true });
+		writeFileSync(join(xdg, 'tigergrid', 'config.json'), JSON.stringify({ gitRoots: [join(out, 'nothing-here')] }));
+		const result = Bun.spawnSync(['bun', 'src/cli.ts', '-m', 'commits', ...FIXTURE_ARGS.slice(0, 6)], {
+			env: { ...process.env, NO_COLOR: '1', XDG_CONFIG_HOME: xdg }
+		});
+		expect(result.stdout.toString()).toContain('transcripts, 0 repos');
+	});
+
+	test('a flag replaces the whole list from the file', () => {
+		const path = config('roots.json', { gitRoots: [join(out, 'nothing-here')], authors: ['nobody@acme.test'] });
+		const fileOnly = cli('-m', 'commits', '--config', path, ...FIXTURE_ARGS.slice(0, 6));
+		expect(fileOnly.stdout).toContain('transcripts, 0 repos');
+		const overridden = cli('--json', '--config', path, ...FIXTURE_ARGS);
+		expect(rowsOf(overridden.stdout)).toEqual(fromFlags);
+	});
+
+	test('a broken file stops the run with the file and the problem on stderr, and no usage text', () => {
+		const path = config('broken.json', { gitRoot: ['~'] });
+		const result = cli('--config', path, ...FIXTURE_ARGS);
+		expect(result.code).toBe(1);
+		expect(result.stderr.trim()).toBe(
+			`tigergrid: config ${path}: unknown key "gitRoot"; known keys: gitRoots, authors, claudeDir, codexDir`
+		);
+		expect(result.stdout).toBe('');
+	});
+
+	test('a --config file that does not exist is an error', () => {
+		const result = cli('--config', join(out, 'absent.json'));
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain(`config ${join(out, 'absent.json')}: no such file`);
+	});
+
+	test('config.example.json in the repo is valid', () => {
+		expect(loadConfig('config.example.json', true).gitRoots).toHaveLength(2);
 	});
 });

@@ -48,13 +48,30 @@ bun start -i -m tokens -t codex   # the other flags set where it starts
 
 SVGs follow the viewer's `prefers-color-scheme`. Each metric has its own colour: lime (prompts), blue (sessions), violet (tokens), mint (commits), rose (AI-assisted commits). Light ramps run from pastel tag fills to saturated tag text; dark ramps go from dim tints to neon on a near-black card. Colours live in `PALETTES` / `THEME` in `src/grid.ts`.
 
+### Config file
+
+Settings you'd otherwise pass on every run go in `~/.config/tigergrid/config.json` (`$XDG_CONFIG_HOME/tigergrid/config.json` if you set that variable; `--config <file>` reads another file). [`config.example.json`](config.example.json) has every key:
+
+| Key         | Same as            | Default                                     |
+| ----------- | ------------------ | ------------------------------------------- |
+| `gitRoots`  | `-r, --git-root`   | `["~"]`: your home directory, 4 levels deep |
+| `authors`   | `-a, --author`     | your `git config user.email`                |
+| `claudeDir` | `--claude-dir`     | `~/.claude/projects`                        |
+| `codexDir`  | `--codex-dir`      | `~/.codex`                                  |
+
+Every key is optional. **A flag beats the file, and the file beats the default.** A repeatable flag replaces the file's whole list rather than adding to it: with `"gitRoots": ["~/develop", "~/work"]` in the file, `-r ~/oss` searches `~/oss` only.
+
+Paths may start with `~` for your home directory; a relative path is relative to the config file's directory. `authors` are `git log --author` patterns, so a commit counts if its author name or email matches any of them, which is how you count commits made under a work and a personal email. Leave the key out to count only your `git config user.email`.
+
+The file has to be valid JSON (no comments, no trailing commas). A missing default file is fine; anything else wrong with it, such as broken JSON, an unknown key, an empty list or a value of the wrong type, stops the run with an error naming the file and the key. So does a `--config` file that doesn't exist.
+
 ## Sources and counting rules
 
 | Source      | Location                                                                                   | Notes                                                                                                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Claude Code | `~/.claude/projects/**/*.jsonl` (`--claude-dir`)                                           | Prompts = human user turns (no tool results, slash-command echoes, meta or sidechain messages). Usage is deduplicated by message id because one response spans several lines.                          |
 | Codex       | `~/.codex/sessions`, `~/.codex/archived_sessions` (`--codex-dir` sets the `~/.codex` part) | Prompts = `task_started` turns outside sub-agent threads. Threads listed in `external_agent_session_imports.json` are skipped: they are copies of Claude Code sessions, already counted at the source. |
-| git         | repos under `--git-root` (default `~/develop`, depth 4)                                    | Filtered by `--author` (default `git config user.email`), deduplicated by hash across worktrees. "AI-assisted" = an agent `Co-Authored-By` trailer or a `Generated with …` footer.                     |
+| git         | repos under `--git-root` (default `~`, depth 4)                                            | Filtered by `--author` (default `git config user.email`), deduplicated by hash across worktrees. "AI-assisted" = an agent `Co-Authored-By` trailer or a `Generated with …` footer.                     |
 
 `tokens` means fresh tokens: uncached input + cache writes + output. Cache reads are excluded because they would swamp everything else.
 
@@ -103,7 +120,7 @@ chmod +x tigergrid
 
 On macOS, download with `curl` as well: the binaries aren't notarized, so Gatekeeper blocks one that a browser downloaded (`xattr -d com.apple.quarantine tigergrid` lifts that).
 
-In CI there are no agent transcripts, only git history. Check out the full history (`actions/checkout` fetches a single commit unless `fetch-depth: 0`), point `--git-root` at the checkout (the default is `~/develop`), and pass `--author` to count one person's commits; a runner has no `git config user.email`, so without it every author counts. For example: `./tigergrid --json --git-root . --author dev@example.com > activity.json`.
+In CI there are no agent transcripts, only git history. Check out the full history (`actions/checkout` fetches a single commit unless `fetch-depth: 0`), point `--git-root` at the checkout (the default is the home directory), and pass `--author` to count one person's commits; a runner has no `git config user.email`, so without it every author counts. For example: `./tigergrid --json --git-root . --author dev@example.com > activity.json`.
 
 **Releasing:** bump `version` in `package.json`, commit, and push a matching tag (`git tag v1.2.0 && git push origin v1.2.0`). CI fails the run if the tag and `package.json` disagree, runs every job, and publishes the binaries it built and tested, with `SHA256SUMS`, as the GitHub Release for that tag. The npm package isn't published by CI.
 

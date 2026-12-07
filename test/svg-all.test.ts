@@ -13,7 +13,7 @@ let dir = '';
 function svgAll(...args: string[]) {
 	dir = mkdtempSync(join(tmpdir(), 'tigergrid-svg-all-'));
 	const result = Bun.spawnSync(['bun', 'scripts/svg-all.ts', ...args], {
-		env: { ...process.env, TIGERGRID_SVG_DIR: dir, NO_COLOR: '1' }
+		env: { ...process.env, TIGERGRID_SVG_DIR: dir, NO_COLOR: '1', XDG_CONFIG_HOME: join(dir, 'no-config') }
 	});
 	return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }

@@ -1,0 +1,6 @@
+{
+	"gitRoots": ["~/develop", "~/work"],
+	"authors": ["you@example.com", "you@work.example.com"],
+	"claudeDir": "~/.claude/projects",
+	"codexDir": "~/.codex"
+}

@@ -14,7 +14,7 @@ const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', '.venv', 'Pods'
 /**
  * Walk `dir` down to `maxDepth` levels looking for git repositories (a `.git` directory or
  * worktree file). Stops descending once a repo is found and skips dot-dirs and dependency/
- * build folders, so scanning `~/develop` stays fast.
+ * build folders, so scanning a whole home directory stays fast.
  *
  * @returns absolute paths of the repositories found; unreadable directories yield none.
  * Called by: loadGit, findRepos (recursion).

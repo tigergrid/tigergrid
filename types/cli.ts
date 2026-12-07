@@ -20,9 +20,9 @@ export interface LoadOptions {
 	codexDir?: string;
 	/** False with `--no-git`. */
 	withGit: boolean;
-	/** `--git-root` directories, resolved. */
+	/** `--git-root` directories (or the config file's `gitRoots`), resolved. */
 	gitRoots: string[];
-	/** `--author` patterns; undefined means `git config user.email`. */
+	/** `--author` patterns (or the config file's `authors`); undefined means `git config user.email`. */
 	authors?: string[];
 }
 

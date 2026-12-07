@@ -1,0 +1,100 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defaultConfigPath, expandPath, loadConfig } from '../src/config';
+
+const dir = mkdtempSync(join(tmpdir(), 'tigergrid-config-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/** Write `text` to a config file in the temp dir; returns its path. */
+function file(name: string, text: string): string {
+	const path = join(dir, name);
+	writeFileSync(path, text);
+	return path;
+}
+
+/** The error loadConfig throws for a file with `text`, without its `config <path>: ` prefix. */
+function problem(text: string): string {
+	const path = file('bad.json', text);
+	try {
+		loadConfig(path, true);
+	} catch (error: unknown) {
+		const message = error instanceof Error ? error.message : String(error);
+		expect(message).toStartWith(`config ${path}: `);
+		return message.slice(`config ${path}: `.length);
+	}
+	throw new Error('loadConfig accepted the file');
+}
+
+describe('defaultConfigPath', () => {
+	test('is ~/.config/tigergrid/config.json without XDG_CONFIG_HOME', () => {
+		expect(defaultConfigPath({})).toBe(join(homedir(), '.config', 'tigergrid', 'config.json'));
+	});
+
+	test('follows an absolute XDG_CONFIG_HOME and ignores a relative one', () => {
+		expect(defaultConfigPath({ XDG_CONFIG_HOME: '/etc/xdg' })).toBe('/etc/xdg/tigergrid/config.json');
+		expect(defaultConfigPath({ XDG_CONFIG_HOME: 'relative' })).toBe(defaultConfigPath({}));
+	});
+});
+
+describe('expandPath', () => {
+	test('expands a leading ~ and resolves relative paths against the base', () => {
+		expect(expandPath('~', '/base')).toBe(homedir());
+		expect(expandPath('~/work', '/base')).toBe(join(homedir(), 'work'));
+		expect(expandPath('repos', '/base')).toBe('/base/repos');
+		expect(expandPath('../repos', '/base/sub')).toBe('/base/repos');
+		expect(expandPath('/abs', '/base')).toBe('/abs');
+	});
+});
+
+describe('loadConfig', () => {
+	test('reads every key, with paths made absolute relative to the file', () => {
+		const path = file(
+			'full.json',
+			JSON.stringify({ gitRoots: ['~/develop', 'repos'], authors: ['me@a.test'], claudeDir: 'c', codexDir: '/x' })
+		);
+		expect(loadConfig(path, true)).toEqual({
+			gitRoots: [join(homedir(), 'develop'), join(dir, 'repos')],
+			authors: ['me@a.test'],
+			claudeDir: join(dir, 'c'),
+			codexDir: '/x'
+		});
+	});
+
+	test('every key is optional', () => {
+		expect(loadConfig(file('empty.json', '{}'), true)).toEqual({});
+	});
+
+	test('a missing file is {} when optional and an error when required', () => {
+		const path = join(dir, 'absent.json');
+		expect(loadConfig(path, false)).toEqual({});
+		expect(() => loadConfig(path, true)).toThrow(`config ${path}: no such file`);
+	});
+
+	test('broken JSON names the file and the parser problem', () => {
+		expect(problem('{"gitRoots": ["~",]}')).toStartWith('not valid JSON (');
+	});
+
+	test('rejects a non-object', () => {
+		expect(problem('["~"]')).toStartWith('must be a JSON object');
+	});
+
+	test('rejects unknown keys, so a typo is never silently ignored', () => {
+		expect(problem('{"gitroots": ["~"]}')).toBe(
+			'unknown key "gitroots"; known keys: gitRoots, authors, claudeDir, codexDir'
+		);
+	});
+
+	test('rejects lists that are empty, not lists, or hold non-strings', () => {
+		expect(problem('{"gitRoots": []}')).toBe('"gitRoots" is an empty list; leave the key out to use the default');
+		expect(problem('{"gitRoots": "~"}')).toBe('"gitRoots" must be a list of strings, got "~"');
+		expect(problem('{"authors": ["me", 3]}')).toBe('"authors"[1] must be a non-empty string, got 3');
+		expect(problem('{"authors": [" "]}')).toBe('"authors"[0] must be a non-empty string, got " "');
+	});
+
+	test('rejects a directory setting that is not a non-empty string', () => {
+		expect(problem('{"claudeDir": ["~"]}')).toBe('"claudeDir" must be a non-empty string, got ["~"]');
+		expect(problem('{"codexDir": ""}')).toBe('"codexDir" must be a non-empty string, got ""');
+	});
+});

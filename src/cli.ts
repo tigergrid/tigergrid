@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { Config } from '../types/config';
 import type { LoadOptions, SummaryLine } from '../types/cli';
 import type { CellStyle, Metric, TerminalTheme, ToolFilter } from '../types/grid';
+import { defaultConfigPath, expandPath, loadConfig } from './config';
 import { dayKey } from './days';
 import { gridStart, isMetric, isToolFilter } from './grid';
 import { loadSources } from './load';
@@ -12,7 +13,7 @@ import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } 
 import { detectTheme, isTerminalTheme } from './render/theme';
 import pkg from '../package.json';
 
-const HELP = `TigerGrid — a contribution graph of your AI coding agents
+const HELP = `TigerGrid — contribution graphs of your AI coding agents
 
 Usage: tigergrid [options]
 
@@ -20,10 +21,11 @@ Usage: tigergrid [options]
                         or a comma list (prompts,sessions,ai) for one combined graph
   -t, --tool <name>     claude | codex | all                          (default: all)
   -w, --weeks <n>       weeks to show (default: fit terminal, max 53)
-  -r, --git-root <dir>  where to look for git repos, repeatable      (default: ~/develop)
+  -r, --git-root <dir>  where to look for git repos, repeatable      (default: ~)
   -a, --author <pat>    git author filter, repeatable                (default: git config user.email)
       --claude-dir <d>  Claude Code projects dir                     (default: ~/.claude/projects)
       --codex-dir <d>   Codex home dir                               (default: ~/.codex)
+      --config <file>   settings file                                (default: ~/.config/tigergrid/config.json)
       --no-git          skip the git scan
       --svg <file>      also write an embeddable SVG
       --json            print per-day data as JSON instead of the graph
@@ -34,6 +36,8 @@ Usage: tigergrid [options]
   -h, --help
 
 Sources: Claude Code transcripts, Codex rollouts, and git repos under --git-root.
+Settings: a flag beats the config file, which beats the default. A repeatable flag replaces the
+file's whole list: with -r ~/work, only ~/work is searched. See config.example.json.
 "tokens" counts fresh tokens (uncached input + cache writes + output); cache reads are excluded.
 "ai" counts commits carrying an agent Co-Authored-By trailer or a "Generated with" footer.
 A combined graph draws one bar per metric per day; its height is that metric's level.`;
@@ -47,6 +51,7 @@ const { values: args } = parseArgs({
 		author: { type: 'string', short: 'a', multiple: true },
 		'claude-dir': { type: 'string' },
 		'codex-dir': { type: 'string' },
+		config: { type: 'string' },
 		'no-git': { type: 'boolean', default: false },
 		svg: { type: 'string' },
 		json: { type: 'boolean', default: false },
@@ -70,17 +75,35 @@ const { values: args } = parseArgs({
 const versionLine = () => `tigergrid ${pkg.version} (${process.env.TIGERGRID_COMMIT ?? 'dev'})`;
 
 /**
- * Abort on invalid input: print the message to stderr and the usage text to stdout, exit with code 1.
+ * Abort on invalid input: print the message to stderr and, for a bad flag, the usage text to
+ * stdout; exit with code 1.
  *
  * @returns never.
- * Called by: main (argument validation).
+ * Called by: main (argument validation), readConfig.
  * Calls: console.error, process.exit.
  */
-function die(message: string): never {
+function die(message: string, usage = true): never {
 	// Only the error goes to stderr (terminals often colour it); the usage text is ordinary output.
 	console.error(`tigergrid: ${message}`);
-	console.log(`\n${HELP}`);
+	if (usage) console.log(`\n${HELP}`);
 	process.exit(1);
+}
+
+/**
+ * Load the settings file: the `--config` path, which must exist, or the default one, which may not.
+ *
+ * @returns the file's settings, `{}` when there's no default file; exits on any problem with the file.
+ * Called by: main.
+ * Calls: expandPath, defaultConfigPath, loadConfig, die.
+ */
+function readConfig(): Config {
+	const path = args.config ? expandPath(args.config, process.cwd()) : defaultConfigPath();
+	try {
+		return loadConfig(path, args.config !== undefined);
+	} catch (error: unknown) {
+		// The usage text says nothing about the file's contents, so it would only bury the error.
+		die(error instanceof Error ? error.message : String(error), false);
+	}
 }
 
 /**
@@ -95,13 +118,13 @@ function printSummary(lines: SummaryLine[]) {
 }
 
 /**
- * Entry point: validate flags, then either open the TUI, or load all sources in parallel from
+ * Entry point: validate flags and the settings file, then either open the TUI, or load all sources in parallel from
  * the start of the grid window and dump JSON or print the graph and summary, writing the SVG
  * if asked.
  *
  * @returns resolves when output is written or the TUI closes; exits early on `--help`, bad flags, or `--json`.
  * Called by: module top level.
- * Calls: versionLine, die, isMetric, isToolFilter, isCellStyle, isTerminalTheme, cellWidth, barsWidth, detectTheme,
+ * Calls: versionLine, die, readConfig, expandPath, isMetric, isToolFilter, isCellStyle, isTerminalTheme, cellWidth, barsWidth, detectTheme,
  *        runTui (tui/app, loaded on demand), loadSources, jsonRows, buildView, scopeOf, totalsLine, renderGrid,
  *        renderBars, summaryLines, printSummary, writeSvg.
  */
@@ -133,13 +156,16 @@ async function main() {
 	const weeks = args.weeks ? Number(args.weeks) : Math.max(4, Math.min(53, fitWeeks));
 	if (!Number.isInteger(weeks) || weeks < 1) die(`--weeks must be a positive integer`);
 
+	// Flag, else config file, else default. Flag paths resolve against the working directory.
+	const config = readConfig();
+	const fromFlag = (path: string) => expandPath(path, process.cwd());
 	const withGit = !args['no-git'];
 	const sources: LoadOptions = {
-		claudeDir: args['claude-dir'] ? resolve(args['claude-dir']) : undefined,
-		codexDir: args['codex-dir'] ? resolve(args['codex-dir']) : undefined,
+		claudeDir: args['claude-dir'] ? fromFlag(args['claude-dir']) : config.claudeDir,
+		codexDir: args['codex-dir'] ? fromFlag(args['codex-dir']) : config.codexDir,
 		withGit,
-		gitRoots: (args['git-root'] ?? [join(homedir(), 'develop')]).map((root) => resolve(root)),
-		authors: args.author
+		gitRoots: args['git-root']?.map(fromFlag) ?? config.gitRoots ?? [homedir()],
+		authors: args.author ?? config.authors
 	};
 
 	if (args.interactive) {
