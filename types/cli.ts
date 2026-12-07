@@ -32,8 +32,6 @@ export interface Loaded {
 	claudeFiles: number;
 	codexFiles: number;
 	repos: number;
-	/** The first day key that was loaded: the start of the window. */
-	since: string;
 	/** Wall time of the scan, in seconds. */
 	seconds: number;
 }

@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Terminal as Screen } from '@xterm/headless';
 import type { JsonDay } from '../types/cli';
+import { dayKey } from '../src/days';
+import { windowEnd } from '../src/grid';
 import { CSV_COLUMNS } from '../src/report';
 import { buildGitFixture } from './helpers/git-fixture';
 
@@ -250,7 +252,7 @@ describe(`tigergrid -i (${COMMAND.join(' ')})`, () => {
 			console.log(`first frame with data after ${elapsed.toFixed(0)} ms`);
 			expect(session.text()).toContain('tigergrid');
 			// 100 columns minus border and padding fit 46 two-column weeks after the weekday labels.
-			expect(session.text()).toContain('the graph shows the last 46 of 520 weeks');
+			expect(session.text()).toContain('the graph shows the last 46 of 520 weeks · [ ] older / newer');
 		});
 
 		test('fullscreen and raw mode while running', () => {
@@ -326,6 +328,24 @@ describe(`tigergrid -i (${COMMAND.join(' ')})`, () => {
 			session.resize(72, 28);
 			// Three bars and a gap per week: (72 - 4 - 4) / 4.
 			await session.waitFor('the graph shows the last 16 of 520 weeks');
+		});
+
+		test('[ and ] move the window back and forward, no later than today, no earlier than the first data', async () => {
+			// The line above the graph names the window's first and last day.
+			const endsOn = (date: Date) => `– ${dayKey(date)} · the graph shows`;
+			await session.send('[');
+			await session.waitFor(endsOn(windowEnd(4)));
+			await session.send(']]');
+			await session.waitFor(endsOn(new Date()));
+			// The fixtures start on 2026-08-01: the window stops in the whole weeks since then.
+			const now = new Date();
+			const elapsed = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 7, 1);
+			const furthest = windowEnd(Math.floor(elapsed / (7 * 86_400_000)));
+			expect(dayKey(furthest) >= '2026-08-01').toBe(true);
+			await session.send('['.repeat(60));
+			await session.waitFor(endsOn(furthest));
+			await session.send(']'.repeat(60));
+			await session.waitFor(endsOn(new Date()));
 		});
 
 		test('a pasted newline does not submit', async () => {

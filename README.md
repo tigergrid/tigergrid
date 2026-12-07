@@ -6,13 +6,17 @@ A GitHub-style contribution graph of your AI coding agents: Claude Code and Code
 
 ```sh
 bun install
-bun start                    # prompts, last ~52 weeks (fits terminal width)
+bun start                    # prompts, last 52 weeks
 bun start -m sessions        # pick the metric: prompts | sessions | tokens | commits | ai
 bun start -m tokens -t codex # ...and the tool: claude | codex | all
 bun start -m prompts,sessions,ai  # several metrics in one graph
 ```
 
 Run `bun start --help` for all flags.
+
+### The window
+
+The window is the last 52 weeks unless `-w <n>` says otherwise. A week takes two columns in the `matrix` cell style and three in `wide`, so a 210-column terminal fits about 100 weeks in `matrix` or 68 in `wide`. A window wider than the terminal shows its most recent weeks with a note saying so, and the stats under it still cover the whole window. In the TUI you can also move the window back through your history (see [Interactive](#interactive)). Piped output isn't cut, so `bun start -w 156 | less -S` scrolls sideways, without colour.
 
 ### Combined graphs
 
@@ -35,7 +39,7 @@ bun start -i                 # or: bun run tui, tigergrid -i
 bun start -i -m tokens -t codex   # the other flags set where it starts
 ```
 
-`-i` opens a fullscreen TUI with the same graph, stats and exports. Keys switch what's shown: `← →` metric, `t` tool, `c` cells, `l` light/dark, `+ -` four weeks more or fewer, `g` git on/off, `s` / `j` write `out/tigergrid.svg` / `.json`, `r` rescan, `?` help, `q` quit. Type `/` for commands that mirror the flags: `/metric prompts,sessions,ai`, `/tool codex`, `/weeks 26` (or `fit`), `/cells wide`, `/theme light`, `/git off`, `/svg [file]`, `/json [file]`, `/csv [file]`. When the window is wider than the terminal, the graph shows the most recent weeks that fit and the stats still cover the whole window. How it's built and tested: [docs/TUI.md](docs/TUI.md).
+`-i` opens a fullscreen TUI with the same graph, stats and exports. Keys switch what's shown: `← →` metric, `t` tool, `c` cells, `l` light/dark, `+ -` four weeks more or fewer, `[ ]` move the window four weeks back or forward, `g` git on/off, `s` / `j` write `out/tigergrid.svg` / `.json`, `r` rescan, `?` help, `q` quit. Type `/` for commands that mirror the flags: `/metric prompts,sessions,ai`, `/tool codex`, `/weeks 26` (or `fit`), `/cells wide`, `/theme light`, `/git off`, `/svg [file]`, `/json [file]`, `/csv [file]`. The window starts at 52 weeks ending today (or `-w`), and `+ -` widen or narrow it from there. `[` moves it back through your history, as far as the week of your first recorded day, and `]` forward again, never past today; the headline then reads `in the 52 weeks to <date>`. A line above the graph names the window's first and last day. The stats and the `/svg`, `/json` and `/csv` exports always cover the window on screen. When the window is wider than the terminal, the graph shows its most recent weeks and says so. How it's built and tested: [docs/TUI.md](docs/TUI.md).
 
 ### Exports
 
@@ -159,7 +163,7 @@ The fixtures in [`test/fixtures/`](test/fixtures/README.md) are a small fictiona
 
 - Claude Code deletes transcripts after `cleanupPeriodDays` (default 30), so history only goes back as far as you've kept it. Raise that setting if you want a full year.
 - Codex's legacy→paginated history migration restamped some old threads with the migration time. Imported threads are filtered out; any remaining native ones show up on the migration date.
-- Levels are GitHub-style quartiles over the active days in view, so colours are relative, not absolute.
+- Colour levels are GitHub-style quartiles, ranked over every active day in your history for that metric, not just the window, so colours are relative to your own activity. A day keeps its colour whatever the window, terminal width or scroll position; only the tool filter and git on/off, which change the counts, can change it. To rank against all history, every run reads all of it (on a machine with 77 repos and history back to 2017, as fast as reading one year), and the window only picks what's drawn and counted.
 
 ## License
 

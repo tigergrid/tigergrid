@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Days } from '../types/days';
 import { day } from '../src/days';
-import { buildGrid, fmt, gridStart, monthLabels, PALETTES, summarize, value } from '../src/grid';
+import { buildGrid, fmt, gridStart, monthLabels, PALETTES, summarize, value, windowEnd } from '../src/grid';
 
 // Grid week: Sun 2026-09-06 .. Sat 2026-09-12, as on GitHub. "Today" is Saturday 2026-09-12.
 const TODAY = new Date(2026, 8, 12);
@@ -52,6 +52,22 @@ describe('gridStart', () => {
 	});
 });
 
+describe('windowEnd', () => {
+	test('is today unmoved, else the Saturday ending the week that many weeks back', () => {
+		expect(windowEnd(0, TODAY)).toEqual(TODAY);
+		const wednesday = new Date(2026, 8, 9);
+		expect(windowEnd(1, wednesday)).toEqual(new Date(2026, 8, 5));
+		expect(windowEnd(4, wednesday)).toEqual(new Date(2026, 7, 15));
+	});
+
+	test('a moved window is whole weeks, with no future days', () => {
+		const grid = buildGrid(new Map(), 'prompts', 'all', 3, windowEnd(2, new Date(2026, 8, 9)));
+		expect(grid.start).toBe('2026-08-09');
+		expect(grid.end).toBe('2026-08-29');
+		expect(grid.weeks.flat().some((cell) => cell.future)).toBe(false);
+	});
+});
+
 describe('buildGrid', () => {
 	const grid = buildGrid(promptDays(FIXTURE_PROMPTS), 'prompts', 'all', 2, TODAY);
 
@@ -80,6 +96,19 @@ describe('buildGrid', () => {
 
 	test('levels are quartiles over active days: [1,1,1,2,2] puts 1 at level 1 and 2 at level 3', () => {
 		expect(grid.weeks[1]!.map((cell) => cell.level)).toEqual([0, 0, 3, 3, 1, 1, 1]);
+	});
+
+	test('levels rank against every day loaded, so a day keeps its level whatever the window', () => {
+		// One quiet day this week, three busy ones in June, long before any of the windows below.
+		const days = promptDays({ '2026-09-11': 2, '2026-06-01': 10, '2026-06-02': 10, '2026-06-03': 10 });
+		const levelOn = (weeks: number) =>
+			buildGrid(days, 'prompts', 'all', weeks, TODAY)
+				.weeks.flat()
+				.find((cell) => cell.key === '2026-09-11')!.level;
+		// Ranked against the window alone it would be the busiest day there, level 4.
+		expect(levelOn(1)).toBe(1);
+		expect(levelOn(8)).toBe(1);
+		expect(levelOn(20)).toBe(1);
 	});
 
 	test('a wide spread uses all four levels', () => {

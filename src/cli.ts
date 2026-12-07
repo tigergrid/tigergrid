@@ -7,11 +7,14 @@ import type { CellStyle, Metric, TerminalTheme, ToolFilter } from '../types/grid
 import { defaultConfigPath, expandPath, loadConfig } from './config';
 import { dayKey } from './days';
 import { gridStart, isMetric, isToolFilter } from './grid';
-import { loadSources } from './load';
-import { buildView, csvText, jsonRows, scopeOf, summaryLines, totalsLine, writeSvg } from './report';
+import { ALL_HISTORY, loadSources } from './load';
+import { buildView, csvText, jsonRows, scopeOf, sliceView, summaryLines, totalsLine, writeSvg } from './report';
 import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } from './render/terminal';
 import { detectTheme, isTerminalTheme } from './render/theme';
 import pkg from '../package.json';
+
+/** The window without `-w`: a year, in whole weeks. */
+const DEFAULT_WEEKS = 52;
 
 const HELP = `TigerGrid — contribution graphs of your AI coding agents
 
@@ -20,7 +23,7 @@ Usage: tigergrid [options]
   -m, --metric <name>   prompts | sessions | tokens | commits | ai   (default: prompts)
                         or a comma list (prompts,sessions,ai) for one combined graph
   -t, --tool <name>     claude | codex | all                          (default: all)
-  -w, --weeks <n>       weeks to show (default: fit terminal, max 53)
+  -w, --weeks <n>       weeks to show                                (default: 52)
   -r, --git-root <dir>  where to look for git repos, repeatable      (default: ~)
   -a, --author <pat>    git author filter, repeatable                (default: git config user.email)
                         given authors replace the default: list your own email too to keep it
@@ -129,7 +132,7 @@ function printSummary(lines: SummaryLine[]) {
  * @returns resolves when output is written or the TUI closes; exits early on `--help`, bad flags, `--json` or `--csv`.
  * Called by: module top level.
  * Calls: versionLine, die, readConfig, expandPath, isMetric, isToolFilter, isCellStyle, isTerminalTheme, cellWidth, barsWidth, detectTheme,
- *        runTui (tui/app, loaded on demand), loadSources, jsonRows, csvText, buildView, scopeOf, totalsLine, renderGrid,
+ *        runTui (tui/app, loaded on demand), loadSources, jsonRows, csvText, buildView, sliceView, scopeOf, totalsLine, renderGrid,
  *        renderBars, summaryLines, printSummary, writeSvg.
  */
 async function main() {
@@ -157,8 +160,9 @@ async function main() {
 	if (args.json && args.csv) die('--json and --csv both print to stdout; pick one');
 
 	const weekWidth = combined ? barsWidth(metrics.length) : cellWidth(cells);
-	const fitWeeks = Math.floor(((process.stdout.columns || 110) - 6) / weekWidth);
-	const weeks = args.weeks ? Number(args.weeks) : Math.max(4, Math.min(53, fitWeeks));
+	// The graph is indented two columns and has four for weekday labels; a few more stay free.
+	const fitWeeks = Math.max(4, Math.floor(((process.stdout.columns || 110) - 6) / weekWidth));
+	const weeks = args.weeks ? Number(args.weeks) : DEFAULT_WEEKS;
 	if (!Number.isInteger(weeks) || weeks < 1) die(`--weeks must be a positive integer`);
 
 	// Flag, else config file, else default. Flag paths resolve against the working directory.
@@ -179,18 +183,21 @@ async function main() {
 		const theme: TerminalTheme = args.theme ?? (await detectTheme());
 		// Loaded on demand, so the plain CLI never pays for React and Ink at startup.
 		const { runTui } = await import('./tui/app');
-		await runTui({ metrics, tool: filter, weeks: args.weeks ? weeks : 'fit', cells, theme, withGit }, sources);
+		await runTui({ metrics, tool: filter, weeks, cells, theme, withGit }, sources);
 		return;
 	}
 
-	const { days, claudeFiles, codexFiles, repos, since, seconds } = await loadSources(sources, dayKey(gridStart(weeks)));
+	// All history, so colour levels rank each day against every other; the window is cut out below.
+	const { days, claudeFiles, codexFiles, repos, seconds } = await loadSources(sources, ALL_HISTORY);
+	const since = dayKey(gridStart(weeks));
+	const until = dayKey(new Date());
 
 	if (args.json) {
-		console.log(JSON.stringify(jsonRows(days), null, 2));
+		console.log(JSON.stringify(jsonRows(days, since, until), null, 2));
 		return;
 	}
 	if (args.csv) {
-		process.stdout.write(csvText(days, since));
+		process.stdout.write(csvText(days, since, until));
 		return;
 	}
 
@@ -201,7 +208,16 @@ async function main() {
 	console.log();
 	// Only ask the terminal for its background when the grid is actually drawn.
 	const theme: TerminalTheme = args.theme ?? (await detectTheme());
-	console.log(combined ? renderBars(view.grids, { theme }) : renderGrid(view.grids[0]![1], metric, { cells, theme }));
+	// A terminal can't scroll sideways, so a window wider than it shows its most recent weeks.
+	// Piped output gets them all (`less -RS` scrolls it).
+	const shown = process.stdout.isTTY ? Math.min(weeks, fitWeeks) : weeks;
+	const drawn = shown < weeks ? sliceView(view, weeks - shown, shown) : view;
+	console.log(combined ? renderBars(drawn.grids, { theme }) : renderGrid(drawn.grids[0]![1], metric, { cells, theme }));
+	if (shown < weeks) {
+		console.log(
+			dim(`  the graph shows the last ${shown} of ${weeks} weeks; the stats cover all ${weeks} (-i scrolls)`)
+		);
+	}
 	console.log();
 	printSummary(summaryLines(days, view, filter, withGit));
 	console.log();

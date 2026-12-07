@@ -3,12 +3,12 @@ import { Box, render, Text, useApp, useInput, useWindowSize } from 'ink';
 import Gradient from 'ink-gradient';
 import { useEffect, useState } from 'react';
 import type { Loaded, LoadOptions, View } from '../../types/cli';
+import type { Days } from '../../types/days';
 import type { TuiAction, TuiState } from '../../types/tui';
-import { dayKey } from '../days';
-import { gridStart, PALETTES } from '../grid';
-import { loadSources } from '../load';
+import { PALETTES, windowEnd } from '../grid';
+import { ALL_HISTORY, loadSources } from '../load';
 import { barsWidth, cellWidth, renderBars, renderGrid } from '../render/terminal';
-import { buildView, scopeOf, summaryLines, totalsLine, writeCsv, writeJson, writeSvg } from '../report';
+import { buildView, scopeOf, sliceView, summaryLines, totalsLine, writeCsv, writeJson, writeSvg } from '../report';
 import { COMMANDS, hotkey, KEYS, parseCommand, suggestionsFor, usageFor } from './commands';
 
 // The interactive TUI (`tigergrid -i`): the same graph, stats and exports as the CLI, drawn
@@ -16,12 +16,9 @@ import { COMMANDS, hotkey, KEYS, parseCommand, suggestionsFor, usageFor } from '
 // theme, window and git; `/` commands mirror the CLI flags.
 
 const BRAND = ['#8fd12a', '#3667e6', '#d63d7c'];
-/** The widest window `fit` uses, as in the CLI; also the least the TUI scans. */
-const MAX_FIT = 53;
 
-/** What a scan covers; a new object starts a new scan. */
+/** What a scan covers (always all history); a new object starts a new scan. */
 interface Scan {
-	weeks: number;
 	withGit: boolean;
 }
 
@@ -45,6 +42,27 @@ function arrowOf(key: { leftArrow: boolean; rightArrow: boolean }): 'left' | 'ri
 }
 
 /**
+ * How many whole weeks lie between the first recorded day and today: how far back `[` can
+ * move the window.
+ *
+ * @returns the weeks, 0 with no data.
+ * Called by: App.
+ * Calls: nothing.
+ */
+function weeksSince(days: Days): number {
+	let first = '';
+	for (const key of days.keys()) {
+		if (!first || key < first) first = key;
+	}
+	if (!first) return 0;
+	const [year = 0, month = 1, date = 1] = first.split('-').map(Number);
+	const today = new Date();
+	// Both at UTC midnight, so a daylight-saving change can't shorten the span by an hour.
+	const elapsed = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(year, month - 1, date);
+	return Math.max(0, Math.floor(elapsed / (7 * 86_400_000)));
+}
+
+/**
  * Describe an error for the status bar.
  *
  * @returns the error's message.
@@ -54,18 +72,44 @@ function arrowOf(key: { leftArrow: boolean; rightArrow: boolean }): 'left' | 'ri
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
+ * What the graph draws of the window, and the line above it: the window's dates, whether the
+ * graph shows only its most recent weeks (a window wider than the screen), and the scroll keys.
+ *
+ * @returns the drawn view and the note.
+ * Called by: App.
+ * Calls: sliceView.
+ */
+function visiblePart(view: View, windowWeeks: number, shown: number): { drawn: View; note: string } {
+	const grid = view.grids[0]?.[1];
+	const dates = grid ? `${grid.start} – ${grid.end}` : '';
+	const keys = '[ ] older / newer';
+	if (shown >= windowWeeks) return { drawn: view, note: `${dates} · ${keys}` };
+	const drawn = sliceView(view, windowWeeks - shown, shown);
+	return { drawn, note: `${dates} · the graph shows the last ${shown} of ${windowWeeks} weeks · ${keys}` };
+}
+
+/**
  * The graph panel: headline, the terminal graph (one metric's grid or the combined bars),
- * then the stats block. The window counts `windowWeeks`; the graph draws the last `shown`
- * of them when the full window doesn't fit the width.
+ * then the stats block. The headline and stats cover the whole window (`view`), which ends
+ * today or, moved back with `[`, on an earlier Saturday; the graph draws `drawn`, the part of
+ * it that fits the width, with `note` saying which part.
  *
  * @returns the panel's lines; each truncates rather than wraps.
  * Called by: App.
- * Calls: totalsLine, scopeOf, buildView, renderBars, renderGrid, summaryLines.
+ * Calls: totalsLine, scopeOf, renderBars, renderGrid, summaryLines.
  */
-function GraphPanel(props: { loaded: Loaded; view: View; state: TuiState; windowWeeks: number; shown: number }) {
-	const { loaded, view, state, windowWeeks, shown } = props;
+function GraphPanel(props: {
+	loaded: Loaded;
+	view: View;
+	drawn: View;
+	note: string;
+	state: TuiState;
+	windowWeeks: number;
+	/** True when the window has been moved back from today. */
+	moved: boolean;
+}) {
+	const { loaded, view, drawn, note, state, windowWeeks, moved } = props;
 	const { scope } = scopeOf(state.metrics, state.tool);
-	const drawn = shown === windowWeeks ? view : buildView(loaded.days, state.metrics, state.tool, shown);
 	const [first] = drawn.grids;
 	if (!first) return null;
 	const graph =
@@ -80,11 +124,14 @@ function GraphPanel(props: { loaded: Loaded; view: View; state: TuiState; window
 				<Text bold>{totalsLine(view)}</Text>
 				<Text dimColor>
 					{' '}
-					in the last {windowWeeks} weeks · {scope}
+					{moved
+						? `in the ${windowWeeks} weeks to ${view.grids[0]?.[1].end ?? ''}`
+						: `in the last ${windowWeeks} weeks`}{' '}
+					· {scope}
 				</Text>
 			</Text>
 			<Text dimColor wrap="truncate-end">
-				{shown < windowWeeks ? `the graph shows the last ${shown} of ${windowWeeks} weeks` : ' '}
+				{note}
 			</Text>
 			{graph.split('\n').map((line, index) => (
 				<Text key={index} wrap="truncate-end">
@@ -155,21 +202,20 @@ function HelpPanel() {
 
 /**
  * The fullscreen app: a header with the current settings, the graph (or help) panel, the
- * command prompt with its suggestions, a status line and the key bar. Scans run on start, on
- * `r`, when git is switched, and when a window wider than the last scan is asked for.
+ * command prompt with its suggestions, a status line and the key bar. Each scan reads all
+ * history, so a wider window needs none; scans run on start, on `r` and when git is switched.
  *
  * @returns the whole screen, sized to the terminal.
  * Called by: runTui.
- * Calls: loadSources, buildView, hotkey, parseCommand, suggestionsFor, usageFor, exportFile, the panels.
+ * Calls: loadSources, buildView, visiblePart, hotkey, parseCommand, suggestionsFor, usageFor, exportFile, the panels.
  */
 function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) {
 	const { exit } = useApp();
 	const { columns, rows } = useWindowSize();
 	const [state, setState] = useState<TuiState>(initial);
-	const [scan, setScan] = useState<Scan>({
-		weeks: Math.max(MAX_FIT, initial.weeks === 'fit' ? 0 : initial.weeks),
-		withGit: initial.withGit
-	});
+	const [scan, setScan] = useState<Scan>({ withGit: initial.withGit });
+	/** Weeks the window is moved back from today with `[`; 0 ends it today. */
+	const [scroll, setScroll] = useState(0);
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
 	const [scanning, setScanning] = useState(true);
 	const [message, setMessage] = useState<Message | null>(null);
@@ -180,7 +226,7 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 	useEffect(() => {
 		let current = true;
 		setScanning(true);
-		loadSources({ ...sources, withGit: scan.withGit }, dayKey(gridStart(scan.weeks)))
+		loadSources({ ...sources, withGit: scan.withGit }, ALL_HISTORY)
 			.then((result) => {
 				if (current) setLoaded(result);
 			})
@@ -198,15 +244,19 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 	// Border and padding take four columns; the weekday labels take four more.
 	const inner = Math.max(20, columns - 4);
 	const weekWidth = state.metrics.length > 1 ? barsWidth(state.metrics.length) : cellWidth(state.cells);
-	const fit = Math.max(4, Math.min(MAX_FIT, Math.floor((inner - 4) / weekWidth)));
+	const fit = Math.max(4, Math.floor((inner - 4) / weekWidth));
 	const windowWeeks = state.weeks === 'fit' ? fit : state.weeks;
 	const shown = Math.min(windowWeeks, fit);
-	const view = loaded ? buildView(loaded.days, state.metrics, state.tool, windowWeeks) : null;
+	// The window can move back until it ends in the week of the first recorded day.
+	const maxScroll = loaded ? weeksSince(loaded.days) : 0;
+	const scrolled = Math.min(scroll, maxScroll);
+	const view = loaded ? buildView(loaded.days, state.metrics, state.tool, windowWeeks, windowEnd(scrolled)) : null;
+	const windowGrid = view?.grids[0]?.[1];
 	const suggestions = suggestionsFor(line);
 	const usage = suggestions.length ? null : usageFor(line);
 
 	/**
-	 * Write one export: the SVG card for what is shown, or every loaded day as JSON or CSV.
+	 * Write one export: the SVG card for the window, or the window's days as JSON or CSV.
 	 *
 	 * @returns the absolute path written.
 	 * Called by: apply.
@@ -214,8 +264,10 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 	 */
 	function exportFile(kind: 'svg' | 'json' | 'csv', file: string, data: Loaded, shownView: View): Promise<string> {
 		if (kind === 'svg') return writeSvg(file, shownView, state.tool, state.cells);
-		if (kind === 'json') return writeJson(file, data.days);
-		return writeCsv(file, data.days, data.since);
+		const since = windowGrid?.start ?? '';
+		const until = windowGrid?.end ?? '';
+		if (kind === 'json') return writeJson(file, data.days, since, until);
+		return writeCsv(file, data.days, since, until);
 	}
 
 	/**
@@ -223,7 +275,7 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 	 *
 	 * @returns nothing; updates state, starts a scan or an export, or exits.
 	 * Called by: App's input handler.
-	 * Calls: setScan, exportFile, exit.
+	 * Calls: setScan, setScroll, exportFile, exit.
 	 */
 	function apply(action: TuiAction) {
 		switch (action.kind) {
@@ -231,12 +283,11 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 				const next = { ...state, ...action.changes };
 				setState(next);
 				setMessage(null);
-				const needed = next.weeks === 'fit' ? MAX_FIT : next.weeks;
-				if (needed > scan.weeks || next.withGit !== scan.withGit) {
-					setScan({ weeks: Math.max(scan.weeks, needed), withGit: next.withGit });
-				}
+				if (next.withGit !== scan.withGit) setScan({ withGit: next.withGit });
 				return;
 			}
+			case 'scroll':
+				return setScroll(Math.max(0, Math.min(maxScroll, scrolled + action.weeks)));
 			case 'svg':
 			case 'json':
 			case 'csv': {
@@ -342,7 +393,14 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 				{help && <HelpPanel />}
 				{!help && !loaded && <Spinner label="scanning transcripts and repos…" />}
 				{!help && loaded && view && (
-					<GraphPanel loaded={loaded} view={view} state={state} windowWeeks={windowWeeks} shown={shown} />
+					<GraphPanel
+						loaded={loaded}
+						view={view}
+						{...visiblePart(view, windowWeeks, shown)}
+						state={state}
+						windowWeeks={windowWeeks}
+						moved={scrolled > 0}
+					/>
 				)}
 			</Box>
 			<Box flexDirection="column" flexShrink={0}>

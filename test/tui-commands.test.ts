@@ -75,6 +75,13 @@ describe('hotkey', () => {
 		expect(hotkey('g', null, STATE, 40)).toEqual({ kind: 'set', changes: { withGit: false } });
 	});
 
+	test('[ and ] scroll four weeks back or forward, once per bracket in a batched chunk', () => {
+		expect(hotkey('[', null, STATE, 40)).toEqual({ kind: 'scroll', weeks: 4 });
+		expect(hotkey(']', null, STATE, 40)).toEqual({ kind: 'scroll', weeks: -4 });
+		expect(hotkey('[[[', null, STATE, 40)).toEqual({ kind: 'scroll', weeks: 12 });
+		expect(hotkey('[]', null, STATE, 40)).toBeNull();
+	});
+
 	test('+ and - step four weeks from what is shown, never below one', () => {
 		expect(hotkey('+', null, STATE, 40)).toEqual({ kind: 'set', changes: { weeks: 44 } });
 		expect(hotkey('-', null, { ...STATE, weeks: 3 }, 40)).toEqual({ kind: 'set', changes: { weeks: 1 } });

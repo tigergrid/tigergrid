@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import type { JsonDay, SummaryLine, View } from '../types/cli';
 import type { Day, Days, Tool } from '../types/days';
 import type { CellStyle, Grid, Metric, Summary, ToolFilter } from '../types/grid';
-import { dayKey, dayKeysBetween } from './days';
+import { dayKeysBetween } from './days';
 import { buildGrid, fmt, METRIC_LABEL, summarize } from './grid';
 import { renderBarsSvg, renderSvg } from './render/svg';
 import { dim } from './render/terminal';
@@ -27,15 +27,34 @@ export const TOOL_LABEL: Record<ToolFilter, string> = {
 const isGitMetric = (metric: Metric) => metric === 'commits' || metric === 'ai';
 
 /**
- * Build the graph for a list of metrics over the same window: one grid and summary each.
+ * Build the graph for a list of metrics over the same window, `weeks` weeks ending `today`
+ * (an earlier day for a window moved into the past): one grid and summary each.
  *
  * @returns the grids and summaries, in the order of `metrics`.
- * Called by: cli (main), tui (App).
+ * Called by: cli (main), tui (App), tests.
  * Calls: buildGrid, summarize.
  */
-export function buildView(days: Days, metrics: Metric[], filter: ToolFilter, weeks: number): View {
-	const grids = metrics.map((metric): [Metric, Grid] => [metric, buildGrid(days, metric, filter, weeks)]);
+export function buildView(days: Days, metrics: Metric[], filter: ToolFilter, weeks: number, today = new Date()): View {
+	const grids = metrics.map((metric): [Metric, Grid] => [metric, buildGrid(days, metric, filter, weeks, today)]);
 	return { grids, summaries: grids.map(([metric, grid]): [Metric, Summary] => [metric, summarize(grid)]) };
+}
+
+/**
+ * Cut `count` week columns, starting at column `from`, out of every grid of a view: the part
+ * of a window that fits a narrow terminal. Cells keep their levels and the summaries stay the
+ * whole window's, so the slice reads exactly like that part of the full graph.
+ *
+ * @returns the sliced view; its grids' start and end are the slice's first and last days.
+ * Called by: cli (main), tui (GraphPanel), tests.
+ * Calls: nothing.
+ */
+export function sliceView(view: View, from: number, count: number): View {
+	const grids = view.grids.map(([metric, grid]): [Metric, Grid] => {
+		const weeks = grid.weeks.slice(from, from + count);
+		const last = weeks.at(-1)?.at(-1)?.key ?? grid.end;
+		return [metric, { weeks, start: weeks[0]?.[0]?.key ?? grid.start, end: last < grid.end ? last : grid.end }];
+	});
+	return { grids, summaries: view.summaries };
 }
 
 /**
@@ -154,14 +173,15 @@ const toJsonDay = (date: string, aggregate: Day): JsonDay => ({
 });
 
 /**
- * Every loaded day as a JSON row, sorted by date. This is the `--json` output.
+ * Every active day from `since` to `until` as a JSON row, sorted by date. This is the `--json` output.
  *
  * @returns the rows.
- * Called by: cli (main), tui (App).
+ * Called by: cli (main), writeJson, tests.
  * Calls: toJsonDay.
  */
-export const jsonRows = (days: Days): JsonDay[] =>
+export const jsonRows = (days: Days, since: string, until: string): JsonDay[] =>
 	[...days.entries()]
+		.filter(([date]) => date >= since && date <= until)
 		.sort(([left], [right]) => left.localeCompare(right))
 		.map(([date, aggregate]) => toJsonDay(date, aggregate));
 
@@ -200,50 +220,44 @@ const csvCounts = (aggregate: Day | undefined): number[] =>
 		: [0, 0, 0, 0, 0, 0, 0, 0];
 
 /**
- * The `--csv` output: a header, then one row for every day from `since` to today, zeros on
- * quiet days so the dates run without gaps in a spreadsheet chart. Days outside that range
- * (a clock-skewed timestamp from the future) widen it rather than being dropped. Projects are
- * left out: they don't fit one cell, and `--json` has them.
+ * The `--csv` output: a header, then one row for every day of the window, `since` to `until`,
+ * zeros on quiet days so the dates run without gaps in a spreadsheet chart. Projects are left
+ * out: they don't fit one cell, and `--json` has them.
  *
  * @returns the CSV text, ending in a newline.
  * Called by: cli (main), writeCsv, tests.
- * Calls: dayKey, dayKeysBetween, csvCounts.
+ * Calls: dayKeysBetween, csvCounts.
  */
-export function csvText(days: Days, since: string, today = new Date()): string {
-	const loaded = [...days.keys()].sort();
-	const todayKey = dayKey(today);
-	const first = loaded[0] !== undefined && loaded[0] < since ? loaded[0] : since;
-	const latest = loaded.at(-1);
-	const last = latest !== undefined && latest > todayKey ? latest : todayKey;
-	const rows = dayKeysBetween(first, last).map((date) => [date, ...csvCounts(days.get(date))].join(','));
+export function csvText(days: Days, since: string, until: string): string {
+	const rows = dayKeysBetween(since, until).map((date) => [date, ...csvCounts(days.get(date))].join(','));
 	return [CSV_COLUMNS.join(','), ...rows].join('\n') + '\n';
 }
 
 /**
- * Write the `--csv` table to a file, creating its directory.
+ * Write the `--csv` table for `since` to `until` to a file, creating its directory.
  *
  * @returns the absolute path written.
  * Called by: tui (App).
  * Calls: csvText, mkdir, writeFile.
  */
-export async function writeCsv(file: string, days: Days, since: string): Promise<string> {
+export async function writeCsv(file: string, days: Days, since: string, until: string): Promise<string> {
 	const path = resolve(file);
 	await mkdir(dirname(path), { recursive: true });
-	await writeFile(path, csvText(days, since));
+	await writeFile(path, csvText(days, since, until));
 	return path;
 }
 
 /**
- * Write every loaded day as JSON (the `--json` rows) to a file, creating its directory.
+ * Write the `--json` rows from `since` to `until` to a file, creating its directory.
  *
  * @returns the absolute path written.
  * Called by: tui (App).
  * Calls: jsonRows, mkdir, writeFile.
  */
-export async function writeJson(file: string, days: Days): Promise<string> {
+export async function writeJson(file: string, days: Days, since: string, until: string): Promise<string> {
 	const path = resolve(file);
 	await mkdir(dirname(path), { recursive: true });
-	await writeFile(path, JSON.stringify(jsonRows(days), null, 2) + '\n');
+	await writeFile(path, JSON.stringify(jsonRows(days, since, until), null, 2) + '\n');
 	return path;
 }
 

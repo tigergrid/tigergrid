@@ -289,3 +289,45 @@ describe('--csv', () => {
 		expect(result.stderr).toContain('tigergrid: --json and --csv both print to stdout; pick one');
 	});
 });
+
+describe('a window wider than the terminal', () => {
+	/**
+	 * Run the CLI on a pseudo-terminal `cols` wide, as people see it.
+	 *
+	 * @returns its output with colour codes removed.
+	 */
+	async function onTerminal(cols: number, ...args: string[]): Promise<string> {
+		let output = '';
+		const decoder = new TextDecoder();
+		const terminal = new Bun.Terminal({ cols, rows: 60, data: (_, data) => (output += decoder.decode(data)) });
+		const proc = Bun.spawn(['bun', 'src/cli.ts', '--theme', 'dark', ...args], {
+			terminal,
+			env: { ...process.env, XDG_CONFIG_HOME: join(out, 'no-config') }
+		});
+		await proc.exited;
+		terminal.close();
+		return output.replace(/\x1b\[[0-9;]*m/g, ''); // eslint-disable-line no-control-regex
+	}
+
+	test('on a terminal, draws the most recent weeks that fit and says so', async () => {
+		const text = await onTerminal(60, '-w', '30', ...FIXTURE_ARGS.slice(2));
+		const mon = text.split(/\r?\n/).find((line) => line.startsWith('Mon '))!;
+		// (60 - 6) / 2 columns per week.
+		expect(mon).toHaveLength(4 + 27 * 2);
+		expect(text).toContain('the graph shows the last 27 of 30 weeks; the stats cover all 30 (-i scrolls)');
+		expect(text).toContain('in the last 30 weeks');
+	});
+
+	test('shows 52 weeks by default, and a wider -w in full when the terminal fits it', async () => {
+		expect(await onTerminal(250, ...FIXTURE_ARGS.slice(2))).toContain('in the last 52 weeks');
+		const wide = await onTerminal(250, '-w', '100', ...FIXTURE_ARGS.slice(2));
+		expect(wide.split(/\r?\n/).find((line) => line.startsWith('Mon '))).toHaveLength(4 + 100 * 2);
+		expect(wide).not.toContain('the graph shows the last');
+	});
+
+	test('piped, draws the whole window for a pager to scroll', () => {
+		const { stdout } = cli('-w', '80', ...FIXTURE_ARGS.slice(2));
+		expect(stdout.split('\n').find((line) => line.startsWith('Mon '))).toHaveLength(4 + 80 * 2);
+		expect(stdout).not.toContain('the graph shows the last');
+	});
+});

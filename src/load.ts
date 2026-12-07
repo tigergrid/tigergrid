@@ -19,10 +19,16 @@ async function gitAuthors(authors: string[] | undefined): Promise<string[]> {
 }
 
 /**
+ * The `since` that loads everything: the CLI and the TUI read all history, so colour levels can
+ * rank a day against every other day, and cut the window out of it themselves.
+ */
+export const ALL_HISTORY = '1970-01-01';
+
+/**
  * Load every source in parallel from `since` (a day key) to today: Claude Code transcripts,
  * Codex rollouts and, unless `withGit` is off, the git repos under the roots.
  *
- * @returns the merged days, how many files and repos were read, the window's first day and the scan's wall time.
+ * @returns the merged days, how many files and repos were read, and the scan's wall time.
  * Called by: cli (main), tui (App).
  * Calls: loadClaude, loadCodex, gitAuthors, loadGit.
  */
@@ -36,5 +42,5 @@ export async function loadSources(options: LoadOptions, since: string): Promise<
 			? gitAuthors(options.authors).then((authors) => loadGit(days, since, options.gitRoots, authors))
 			: Promise.resolve(0)
 	]);
-	return { days, claudeFiles, codexFiles, repos, since, seconds: (performance.now() - started) / 1000 };
+	return { days, claudeFiles, codexFiles, repos, seconds: (performance.now() - started) / 1000 };
 }

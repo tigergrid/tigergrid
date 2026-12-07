@@ -3,9 +3,6 @@ import type { Days } from '../types/days';
 import { day } from '../src/days';
 import { CSV_COLUMNS, csvText } from '../src/report';
 
-// bun test runs in UTC unless TZ is set, so local day keys equal UTC dates here.
-const TODAY = new Date(2026, 8, 12);
-
 /** Two active days: Claude and git on the 9th, Codex on the 11th. */
 function sample(): Days {
 	const days: Days = new Map();
@@ -24,7 +21,7 @@ function sample(): Days {
 }
 
 describe('csvText', () => {
-	const lines = csvText(sample(), '2026-09-08', TODAY).split('\n');
+	const lines = csvText(sample(), '2026-09-08', '2026-09-12').split('\n');
 
 	test('starts with the header and ends with a newline', () => {
 		expect(lines[0]).toBe(CSV_COLUMNS.join(','));
@@ -41,17 +38,15 @@ describe('csvText', () => {
 		]);
 	});
 
-	test('widens the range rather than drop a day outside it', () => {
+	test('covers only the window: days before since and after until are left out', () => {
 		const days = sample();
 		day(days, '2026-09-14').commits = 1;
-		const rows = csvText(days, '2026-09-10', TODAY).trim().split('\n').slice(1);
-		expect(rows[0]).toStartWith('2026-09-09,');
-		expect(rows.at(-1)).toBe('2026-09-14,0,0,0,0,0,0,1,0');
-		expect(rows).toHaveLength(6);
+		const rows = csvText(days, '2026-09-10', '2026-09-12').trim().split('\n').slice(1);
+		expect(rows.map((row) => row.slice(0, 10))).toEqual(['2026-09-10', '2026-09-11', '2026-09-12']);
 	});
 
 	test('with no activity at all, is still one zero row per day', () => {
-		expect(csvText(new Map(), '2026-09-11', TODAY)).toBe(
+		expect(csvText(new Map(), '2026-09-11', '2026-09-12')).toBe(
 			`${CSV_COLUMNS.join(',')}\n2026-09-11,0,0,0,0,0,0,0,0\n2026-09-12,0,0,0,0,0,0,0,0\n`
 		);
 	});

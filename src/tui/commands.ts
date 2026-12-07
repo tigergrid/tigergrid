@@ -32,6 +32,7 @@ export const KEYS: TuiKey[] = [
 	{ keys: 'c', label: 'cells', summary: 'other cell style' },
 	{ keys: 'l', label: 'theme', summary: 'light / dark' },
 	{ keys: '+ -', label: 'weeks', summary: 'four weeks more / fewer' },
+	{ keys: '[ ]', label: 'scroll', summary: 'move the window 4 weeks back / forward' },
 	{ keys: 'g', label: 'git', summary: 'git on / off' },
 	{ keys: 's', label: 'svg', summary: `SVG to ${DEFAULT_SVG}` },
 	{ keys: 'j', label: 'json', summary: `JSON to ${DEFAULT_JSON}` },
@@ -157,6 +158,9 @@ export function hotkey(
 	shownWeeks: number
 ): TuiAction | null {
 	if (arrow) return { kind: 'set', changes: { metrics: stepMetric(state.metrics, arrow === 'right' ? 1 : -1) } };
+	// A held key can arrive as one chunk (`[[[`): scroll once per bracket.
+	if (/^\[+$/.test(input)) return { kind: 'scroll', weeks: 4 * input.length };
+	if (/^\]+$/.test(input)) return { kind: 'scroll', weeks: -4 * input.length };
 	const current = state.weeks === 'fit' ? shownWeeks : state.weeks;
 	switch (input) {
 		case 't':

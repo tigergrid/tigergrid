@@ -18,6 +18,8 @@ export type TuiAction =
 	| { kind: 'svg'; file: string }
 	| { kind: 'json'; file: string }
 	| { kind: 'csv'; file: string }
+	/** Move the graph `weeks` further back (negative: forward) when the window is wider than the screen. */
+	| { kind: 'scroll'; weeks: number }
 	| { kind: 'rescan' }
 	| { kind: 'help' }
 	| { kind: 'quit' }

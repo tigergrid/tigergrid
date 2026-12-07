@@ -129,6 +129,18 @@ export function gridStart(weeks: number, today = new Date()): Date {
 }
 
 /**
+ * The last day of a window moved `weeksBack` weeks into the past: today for 0, otherwise the
+ * Saturday that ends the week `weeksBack` weeks before this one, so every column is a full week.
+ *
+ * @returns the day to pass as `today` to gridStart / buildGrid.
+ * Called by: tui (App), tests.
+ * Calls: addDays.
+ */
+export function windowEnd(weeksBack: number, today = new Date()): Date {
+	return weeksBack > 0 ? addDays(today, 6 - today.getDay() - weeksBack * 7) : today;
+}
+
+/**
  * Map a cell value to its colour level, given the quartile thresholds of the active days.
  *
  * @returns 0 for no activity, otherwise 1..4.
@@ -145,11 +157,13 @@ function levelOf(cellValue: number, [q1, q2, q3]: [number, number, number]): num
 
 /**
  * Lay the aggregated days out as week columns (Sun..Sat), read the chosen metric for each
- * cell, and assign colour levels GitHub-style: quartiles over the active days in view, so
- * levels are relative to your own activity. Days after today are marked `future`.
+ * cell, and assign colour levels GitHub-style: quartiles over every active day in `days`, not
+ * just the window, so levels are relative to all your history and a day keeps its colour
+ * whatever the window, the terminal width or the scroll position. Days after today are marked
+ * `future`.
  *
  * @returns the grid with per-cell values and levels, plus its start/end day keys.
- * Called by: cli.
+ * Called by: report.buildView, tests.
  * Calls: gridStart, addDays, dayKey, value, levelOf.
  */
 export function buildGrid(days: Days, metric: Metric, filter: ToolFilter, weeks: number, today = new Date()): Grid {
@@ -166,10 +180,9 @@ export function buildGrid(days: Days, metric: Metric, filter: ToolFilter, weeks:
 		columns.push(column);
 	}
 
-	const active = columns
-		.flat()
-		.map((cell) => cell.value)
-		.filter((cellValue) => cellValue > 0)
+	const active = [...days.values()]
+		.map((aggregate) => value(aggregate, metric, filter))
+		.filter((dayValue) => dayValue > 0)
 		.sort((left, right) => left - right);
 	const quantile = (fraction: number) => active[Math.min(active.length - 1, Math.floor(fraction * active.length))] ?? 0;
 	const thresholds: [number, number, number] = [quantile(0.25), quantile(0.5), quantile(0.75)];

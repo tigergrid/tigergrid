@@ -99,7 +99,7 @@ describe.skipIf(process.env.TIGERGRID_TEST_LIB !== '1')('the npm package (dist/l
 		]);
 		expect(fromNode.files).toEqual([fromSource.claudeFiles, fromSource.codexFiles, fromSource.repos]);
 		expect(fromNode.rows.length).toBeGreaterThan(0);
-		expect(fromNode.rows).toEqual(jsonRows(fromSource.days));
+		expect(fromNode.rows).toEqual(jsonRows(fromSource.days, SINCE, '9999-12-31'));
 	});
 
 	test('its declarations type-check in a strict NodeNext project', () => {
