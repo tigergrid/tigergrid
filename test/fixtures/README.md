@@ -8,11 +8,11 @@ Every transcript line is written to cover one rule. Lines that must *not* count 
 
 | Path | What it covers |
 | --- | --- |
-| `claude/-Users-dev-acme-api/claude-api-1.jsonl` | Real prompts (string and text-block forms); one response split over two lines that must count once; cache reads that must be ignored; a tool result, a slash-command echo, a meta message and a task notification that are not prompts; an old record before `since`; a truncated last line |
+| `claude/-Users-dev-acme-api/claude-api-1.jsonl` | Real prompts (string and text-block forms); one response split over two lines that must count once; cache reads that must be ignored; a tool result, a slash-command echo, a meta message and a task notification that are not prompts; an old record before `since`; a truncated last line. Responses name their model (`claude-opus-5-5`) and the first prompt its branch (`main`), for the report |
 | `claude/-Users-dev-acme-web/claude-web-1.jsonl` | A second session in a second project |
 | `claude/-Users-dev-acme-web/claude-web-1/subagents/agent-explore.jsonl` | A sub-agent: its tokens count, its prompt doesn't |
-| `codex/sessions/2026/09/10/…codex-native-1.jsonl` | New-style rollout: `token_usage_record` deduplicated by `response_id`; a stray `token_count` that must be ignored; a second turn on the next day |
-| `codex/sessions/2026/09/10/…codex-subagent-1.jsonl` | Sub-agent thread whose second `session_meta` is the parent's: tokens count, no prompt, no session |
+| `codex/sessions/2026/09/10/…codex-native-1.jsonl` | New-style rollout: `token_usage_record` deduplicated by `response_id`; a stray `token_count` that must be ignored; a second turn on the next day. The turn context names the model (`gpt-5.5`) |
+| `codex/sessions/2026/09/10/…codex-subagent-1.jsonl` | Sub-agent thread whose second `session_meta` is the parent's: tokens count, no prompt, no session; the report adds its tokens to the parent's session |
 | `codex/sessions/2026/09/20/…codex-imported-1.jsonl` | Thread Codex imported from Claude Code, restamped with the import time. Skipped completely |
 | `codex/archived_sessions/…codex-legacy-1.jsonl` | Old-style rollout: only `token_count` events, one repeated total that must be skipped |
 | `codex/external_agent_session_imports.json` | The import ledger that names `codex-imported-1` |

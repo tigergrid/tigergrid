@@ -6,4 +6,5 @@ export { CODEX_HOME, loadCodex } from './sources/codex';
 export { loadGit } from './sources/git';
 export { loadSources } from './load';
 export type { Day, Days, Tool } from '../types/days';
+export type { Activity, Commit, Session, SessionDay } from '../types/activity';
 export type { Loaded, LoadOptions } from '../types/cli';

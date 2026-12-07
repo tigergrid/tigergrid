@@ -8,7 +8,18 @@ import type { TuiAction, TuiState } from '../../types/tui';
 import { PALETTES, windowEnd } from '../grid';
 import { ALL_HISTORY, loadSources } from '../load';
 import { barsWidth, cellWidth, renderBars, renderGrid } from '../render/terminal';
-import { buildView, scopeOf, sliceView, summaryLines, totalsLine, writeCsv, writeJson, writeSvg } from '../report';
+import {
+	buildView,
+	scopeOf,
+	sliceView,
+	summaryLines,
+	totalsLine,
+	writeCsv,
+	writeJson,
+	writeMarkdown,
+	writeSvg
+} from '../report';
+import pkg from '../../package.json';
 import { COMMANDS, hotkey, KEYS, parseCommand, suggestionsFor, usageFor } from './commands';
 
 // The interactive TUI (`tigergrid -i`): the same graph, stats and exports as the CLI, drawn
@@ -184,7 +195,7 @@ function HelpPanel() {
 					)}
 				</Box>
 			))}
-			<Text> </Text>
+			{/* No blank line before the commands: every row counts on a 32-row terminal. */}
 			<Text wrap="truncate-end">
 				<Text bold>commands</Text>
 				<Text dimColor> · with the CLI flag each mirrors</Text>
@@ -256,18 +267,34 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 	const usage = suggestions.length ? null : usageFor(line);
 
 	/**
-	 * Write one export: the SVG card for the window, or the window's days as JSON or CSV.
+	 * Write one export: the SVG card for the window, the window's days as JSON or CSV, or the
+	 * Markdown report of the window with its SVG.
 	 *
-	 * @returns the absolute path written.
+	 * @returns the absolute path written; both paths for the report.
 	 * Called by: apply.
-	 * Calls: writeSvg, writeJson, writeCsv.
+	 * Calls: writeSvg, writeJson, writeCsv, writeMarkdown.
 	 */
-	function exportFile(kind: 'svg' | 'json' | 'csv', file: string, data: Loaded, shownView: View): Promise<string> {
+	async function exportFile(
+		kind: 'svg' | 'json' | 'csv' | 'md',
+		file: string,
+		data: Loaded,
+		shownView: View
+	): Promise<string> {
 		if (kind === 'svg') return writeSvg(file, shownView, state.tool, state.cells);
 		const since = windowGrid?.start ?? '';
 		const until = windowGrid?.end ?? '';
 		if (kind === 'json') return writeJson(file, data.days, since, until);
-		return writeCsv(file, data.days, since, until);
+		if (kind === 'csv') return writeCsv(file, data.days, since, until);
+		const settings = {
+			filter: state.tool,
+			cells: state.cells,
+			sources: { ...sources, withGit: scan.withGit },
+			since,
+			until,
+			version: pkg.version
+		};
+		const written = await writeMarkdown(file, data, shownView, settings);
+		return `${written.report} and ${written.svg}`;
 	}
 
 	/**
@@ -290,7 +317,8 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 				return setScroll(Math.max(0, Math.min(maxScroll, scrolled + action.weeks)));
 			case 'svg':
 			case 'json':
-			case 'csv': {
+			case 'csv':
+			case 'md': {
 				if (!loaded || !view) return setMessage({ text: 'still scanning; try again in a moment', error: true });
 				exportFile(action.kind, action.file, loaded, view)
 					.then((path) => setMessage({ text: `wrote ${path}`, error: false }))

@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { Activity } from '../../types/activity';
 import type { Days } from '../../types/days';
+import { addTokens, emptyActivity, sessionDay, touchSession } from '../activity';
 import { bumpProject, day, keyOfTimestamp, readJsonl } from '../days';
 import { asArray, asNumber, asObject, asString } from '../json';
 
@@ -33,13 +35,21 @@ export function isHumanPrompt(raw: unknown): boolean {
  * sub-agent files) into `days`: prompts and per-project prompt counts, distinct session ids,
  * and fresh tokens (uncached input + cache writes + output, cache reads excluded). Records
  * before `since` are ignored. Usage is deduplicated by message id, because one API response
- * is written as several lines that all repeat the same usage block.
+ * is written as several lines that all repeat the same usage block. Each session is also
+ * recorded whole in `activity` (folder, branches, first and last record, per-day prompts and
+ * tokens per model); sub-agent files carry their parent's session id, so they fold into it.
  *
- * @returns the number of transcript files scanned (0 if `root` doesn't exist); mutates `days`.
+ * @returns the number of transcript files scanned (0 if `root` doesn't exist); mutates `days` and `activity`.
  * Called by: cli, tests.
- * Calls: readJsonl, keyOfTimestamp, day, bumpProject, isHumanPrompt, asObject, asString, asNumber.
+ * Calls: readJsonl, keyOfTimestamp, day, bumpProject, isHumanPrompt, touchSession, sessionDay, addTokens,
+ *        asObject, asString, asNumber.
  */
-export async function loadClaude(days: Days, since: string, root = CLAUDE_PROJECTS): Promise<number> {
+export async function loadClaude(
+	days: Days,
+	since: string,
+	root = CLAUDE_PROJECTS,
+	activity: Activity = emptyActivity()
+): Promise<number> {
 	if (!existsSync(root)) return 0;
 	const seenMessages = new Set<string>();
 	let files = 0;
@@ -52,21 +62,32 @@ export async function loadClaude(days: Days, since: string, root = CLAUDE_PROJEC
 			if (!key || key < since) continue;
 			const message = asObject(record.message);
 			const sessionId = asString(record.sessionId);
+			const timestamp = asString(record.timestamp) ?? '';
+			const session = sessionId ? touchSession(activity, 'claude', sessionId, timestamp) : undefined;
+			if (session) {
+				session.folder ??= asString(record.cwd);
+				const branch = asString(record.gitBranch);
+				// HEAD is what Claude Code records outside a branch (detached, or no repo at all).
+				if (branch && branch !== 'HEAD') session.branches.add(branch);
+			}
 
 			if (record.type === 'assistant' && message.usage) {
 				const messageId = asString(message.id) ?? asString(record.requestId);
 				if (messageId && seenMessages.has(messageId)) continue;
 				if (messageId) seenMessages.add(messageId);
 				const usage = asObject(message.usage);
-				const aggregate = day(days, key);
-				aggregate.tokens.claude +=
+				const tokens =
 					asNumber(usage.input_tokens) + asNumber(usage.cache_creation_input_tokens) + asNumber(usage.output_tokens);
+				const aggregate = day(days, key);
+				aggregate.tokens.claude += tokens;
 				if (sessionId) aggregate.sessions.claude.add(sessionId);
+				if (session) addTokens(sessionDay(session, key), tokens, asString(message.model));
 			} else if (isHumanPrompt(record)) {
 				const aggregate = day(days, key);
 				aggregate.prompts.claude++;
 				if (sessionId) aggregate.sessions.claude.add(sessionId);
 				bumpProject(aggregate, asString(record.cwd));
+				if (session) sessionDay(session, key).prompts++;
 			}
 		}
 	}

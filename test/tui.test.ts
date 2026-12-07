@@ -324,6 +324,17 @@ describe(`tigergrid -i (${COMMAND.join(' ')})`, () => {
 			expect(lines.find((line) => line.startsWith('2026-09-09,'))).toBe('2026-09-09,2,0,2,0,750,0,1,1');
 		});
 
+		test('/md writes the report of the window and its SVG', async () => {
+			const path = join(out, 'tui.md');
+			await session.send(`/md ${path}`);
+			await session.send('\r');
+			await session.waitFor(`wrote ${path}`);
+			const text = readFileSync(path, 'utf8');
+			expect(text).toStartWith('# TigerGrid report');
+			expect(text).toContain('](tui.svg)');
+			expect(readFileSync(join(out, 'tui.svg'), 'utf8')).toContain('<svg');
+		});
+
 		test('resize re-fits the graph', async () => {
 			session.resize(72, 28);
 			// Three bars and a gap per week: (72 - 4 - 4) / 4.

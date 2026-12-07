@@ -10,6 +10,7 @@ import { isTerminalTheme } from '../render/theme';
 export const DEFAULT_SVG = 'out/tigergrid.svg';
 export const DEFAULT_JSON = 'out/tigergrid.json';
 export const DEFAULT_CSV = 'out/tigergrid.csv';
+export const DEFAULT_MD = 'out/tigergrid.md';
 
 export const COMMANDS: TuiCommand[] = [
 	{ name: '/metric', usage: '<name>[,<name>…]', summary: 'prompts | sessions | tokens | commits | ai', flag: '-m' },
@@ -21,6 +22,12 @@ export const COMMANDS: TuiCommand[] = [
 	{ name: '/svg', usage: '[file]', summary: `write an SVG card (default ${DEFAULT_SVG})`, flag: '--svg' },
 	{ name: '/json', usage: '[file]', summary: `write per-day JSON (default ${DEFAULT_JSON})`, flag: '--json' },
 	{ name: '/csv', usage: '[file]', summary: `write per-day CSV (default ${DEFAULT_CSV})`, flag: '--csv' },
+	{
+		name: '/md',
+		usage: '[file]',
+		summary: `write a Markdown report and its SVG (default ${DEFAULT_MD})`,
+		flag: '--md'
+	},
 	{ name: '/rescan', usage: '', summary: 'read every source again', flag: '' },
 	{ name: '/help', usage: '', summary: 'keys and commands', flag: '-h' },
 	{ name: '/quit', usage: '', summary: 'leave (also q or ctrl+c)', flag: '' }
@@ -119,6 +126,8 @@ export function parseCommand(line: string): TuiAction {
 			return { kind: 'json', file: argument || DEFAULT_JSON };
 		case '/csv':
 			return { kind: 'csv', file: argument || DEFAULT_CSV };
+		case '/md':
+			return { kind: 'md', file: argument || DEFAULT_MD };
 		case '/rescan':
 			return { kind: 'rescan' };
 		case '/help':

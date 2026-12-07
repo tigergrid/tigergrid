@@ -1,3 +1,4 @@
+import type { Activity } from './activity';
 import type { Days, Tool } from './days';
 import type { Grid, Metric, Summary } from './grid';
 
@@ -29,6 +30,8 @@ export interface LoadOptions {
 /** Everything loaded from the sources for one window, and what it took. */
 export interface Loaded {
 	days: Days;
+	/** The sessions and commits behind `days`, for the Markdown report. */
+	activity: Activity;
 	claudeFiles: number;
 	codexFiles: number;
 	repos: number;

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { TuiState } from '../types/tui';
 import {
 	DEFAULT_CSV,
+	DEFAULT_MD,
 	DEFAULT_JSON,
 	DEFAULT_SVG,
 	hotkey,
@@ -38,6 +39,8 @@ describe('parseCommand', () => {
 		expect(parseCommand('/json  data/days.json ')).toEqual({ kind: 'json', file: 'data/days.json' });
 		expect(parseCommand('/csv')).toEqual({ kind: 'csv', file: DEFAULT_CSV });
 		expect(parseCommand('/csv data/days.csv')).toEqual({ kind: 'csv', file: 'data/days.csv' });
+		expect(parseCommand('/md')).toEqual({ kind: 'md', file: DEFAULT_MD });
+		expect(parseCommand('/md reports/june.md')).toEqual({ kind: 'md', file: 'reports/june.md' });
 	});
 
 	test('bad arguments name the problem and the usage', () => {

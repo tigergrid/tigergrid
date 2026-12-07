@@ -1,5 +1,5 @@
 {"type":"session_meta","timestamp":"2026-09-10T09:00:00Z","payload":{"id":"codex-native-1","cwd":"/Users/dev/acme/api","source":"vscode","thread_source":"user"}}
-{"type":"turn_context","timestamp":"2026-09-10T09:00:00Z","payload":{"cwd":"/Users/dev/acme/api"}}
+{"type":"turn_context","timestamp":"2026-09-10T09:00:00Z","payload":{"cwd":"/Users/dev/acme/api","model":"gpt-5.5"}}
 {"type":"event_msg","timestamp":"2026-09-10T09:00:01Z","payload":{"type":"task_started","turn_id":"turn-1"}}
 {"type":"token_usage_record","timestamp":"2026-09-10T09:00:05Z","payload":{"response_id":"r1","usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50}}}
 {"type":"token_usage_record","timestamp":"2026-09-10T09:00:05Z","payload":{"response_id":"r1","usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50}}}

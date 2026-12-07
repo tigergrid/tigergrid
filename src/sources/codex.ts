@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs';
 import { glob, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { Activity } from '../../types/activity';
 import type { Days } from '../../types/days';
+import { addTokens, emptyActivity, sessionDay, touchSession } from '../activity';
 import { bumpProject, day, keyOfTimestamp, readJsonl } from '../days';
 import { asArray, asNumber, asObject, asString } from '../json';
 
@@ -50,12 +52,20 @@ export const fresh = (rawUsage: unknown): number => {
  * threads), per-project prompt counts, distinct session ids, and fresh tokens. Imported threads
  * are skipped. Tokens come from `token_usage_record` (newer rollouts, deduplicated by response
  * id) or, in older rollouts, from `token_count` events, skipping repeats of the same running total.
+ * Each session is also recorded whole in `activity`, with the model of each turn; a sub-agent
+ * thread's records go to the session that started it.
  *
- * @returns the number of rollout files scanned (imported ones included); mutates `days`.
+ * @returns the number of rollout files scanned (imported ones included); mutates `days` and `activity`.
  * Called by: cli, tests.
- * Calls: importedThreadIds, readJsonl, keyOfTimestamp, day, bumpProject, fresh, asObject, asString, asNumber.
+ * Calls: importedThreadIds, readJsonl, keyOfTimestamp, day, bumpProject, fresh, touchSession, sessionDay, addTokens,
+ *        asObject, asString, asNumber.
  */
-export async function loadCodex(days: Days, since: string, home = CODEX_HOME): Promise<number> {
+export async function loadCodex(
+	days: Days,
+	since: string,
+	home = CODEX_HOME,
+	activity: Activity = emptyActivity()
+): Promise<number> {
 	const imported = await importedThreadIds(home);
 	let files = 0;
 	for (const root of ['sessions', 'archived_sessions'].map((dir) => join(home, dir))) {
@@ -79,30 +89,46 @@ export async function loadCodex(days: Days, since: string, home = CODEX_HOME): P
 				meta.thread_source === 'subagent' ||
 				meta.thread_source === 'guardian_review';
 			let cwd = asString(meta.cwd);
+			let model: string | undefined;
+			// A sub-agent's second session_meta names the thread that started it.
+			const parentMeta = asObject(records.filter((record) => record.type === 'session_meta')[1]?.payload);
+			const parentId = isSubagent ? (asString(parentMeta.session_id) ?? asString(parentMeta.id)) : undefined;
+			const recordId = parentId ?? sessionId;
 
 			for (const record of records) {
 				const payload = asObject(record.payload);
 				if (record.type === 'session_meta') continue;
-				if (record.type === 'turn_context' && payload.cwd) cwd = asString(payload.cwd);
+				if (record.type === 'turn_context') {
+					if (payload.cwd) cwd = asString(payload.cwd);
+					if (payload.model) model = asString(payload.model);
+				}
 
-				const key = keyOfTimestamp(asString(record.timestamp));
+				const timestamp = asString(record.timestamp);
+				const key = keyOfTimestamp(timestamp);
 				if (!key || key < since) continue;
+				const session = recordId && timestamp ? touchSession(activity, 'codex', recordId, timestamp) : undefined;
+				if (session) session.folder ??= cwd;
 
 				const responseId = asString(payload.response_id);
 				const info = asObject(payload.info);
 				if (record.type === 'token_usage_record' && responseId && !seenResponses.has(responseId)) {
 					seenResponses.add(responseId);
-					day(days, key).tokens.codex += fresh(payload.usage);
+					const tokens = fresh(payload.usage);
+					day(days, key).tokens.codex += tokens;
+					if (session) addTokens(sessionDay(session, key), tokens, model);
 				} else if (!hasUsageRecords && record.type === 'event_msg' && payload.type === 'token_count' && payload.info) {
 					const total = asNumber(asObject(info.total_token_usage).total_tokens);
 					if (total === lastTotal) continue;
 					lastTotal = total;
-					day(days, key).tokens.codex += fresh(info.last_token_usage);
+					const tokens = fresh(info.last_token_usage);
+					day(days, key).tokens.codex += tokens;
+					if (session) addTokens(sessionDay(session, key), tokens, model);
 				} else if (record.type === 'event_msg' && payload.type === 'task_started' && !isSubagent) {
 					const aggregate = day(days, key);
 					aggregate.prompts.codex++;
 					if (sessionId) aggregate.sessions.codex.add(sessionId);
 					bumpProject(aggregate, cwd);
+					if (session) sessionDay(session, key).prompts++;
 				}
 			}
 		}

@@ -290,6 +290,39 @@ describe('--csv', () => {
 	});
 });
 
+describe('--md', () => {
+	const file = join(out, 'report', 'tigergrid.md');
+	const { code, stdout } = cli('--md', file, ...FIXTURE_ARGS);
+	const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+
+	test('writes the report and its SVG next to it, and still draws the graph', () => {
+		expect(code).toBe(0);
+		expect(stdout).toContain(`wrote ${file} and ${join(out, 'report', 'tigergrid.svg')}`);
+		expect(stdout).toContain('in the last 520 weeks');
+		expect(existsSync(join(out, 'report', 'tigergrid.svg'))).toBe(true);
+		expect(text).toContain('![8 prompts, ');
+		expect(text).toContain('](tigergrid.svg)');
+	});
+
+	test('counts the window as --json does', () => {
+		expect(text).toMatch(/\| Prompts +\| +5 \| +3 \| +8 \|/);
+		expect(text).toMatch(/\| Commits +\| +5 \|/);
+		expect(text).toMatch(/\| AI co-authored +\| +3 \(60 %\) \|/);
+	});
+
+	test('shows the fixture folders as gone and the repos with their commits', () => {
+		expect(text).toContain('`/Users/dev/acme/api` · **folder no longer on disk**');
+		expect(text).toContain(`\`${join(git.root, 'acme/api')}\` · a repo`);
+		expect(text).toMatch(/\| `claude-a` +\| [-\d]+ \| [^|]+\| Claude \| `claude-opus-5-5` \| +4 \|/);
+	});
+
+	test('starts the months at the first one with a record', () => {
+		const months = text.slice(text.indexOf('## Month by month'), text.indexOf('## Projects'));
+		expect(months).toMatch(/\| Month +\|[^\n]+\n\|[^\n]+\n\| 2026-08 \|/);
+		expect(months).toContain('nothing was recorded before 2026-08.');
+	});
+});
+
 describe('a window wider than the terminal', () => {
 	/**
 	 * Run the CLI on a pseudo-terminal `cols` wide, as people see it.

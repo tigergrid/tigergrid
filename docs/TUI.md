@@ -8,7 +8,7 @@
 |---|---|
 | `src/tui/app.tsx` | The Ink app: header with the current settings, the graph panel (the CLI's own `renderGrid` / `renderBars` output and stats), the help panel, the `/` prompt with suggestions, a status line and the key bar. Loaded on demand, so the plain CLI never starts React |
 | `src/tui/commands.ts` | Pure input handling: `/` commands that mirror the CLI flags, hotkeys, suggestions. Unit-tested in `test/tui-commands.test.ts` |
-| `src/load.ts`, `src/report.ts` | What the CLI and the TUI share: loading all history; the graph and the slice of it that fits the width, headline, stats, JSON and CSV rows and SVG file |
+| `src/load.ts`, `src/report.ts` | What the CLI and the TUI share: loading all history; the graph and the slice of it that fits the width, headline, stats, JSON and CSV rows, SVG file and Markdown report (`src/projects.ts` links the sessions and commits, `src/markdown.ts` writes the text) |
 | `scripts/build.ts` | Compiles the binaries, with the `react-devtools-core` stub (finding 1) |
 | `test/tui.test.ts` | Runs `tigergrid -i` against the fixtures on a real pseudo-terminal (`Bun.Terminal`), mirrors its output into a headless xterm.js (`@xterm/headless`), types keys and commands, writes exports, resizes, sends Ctrl+C / SIGTERM, and checks the rendered screen and the terminal state afterwards |
 

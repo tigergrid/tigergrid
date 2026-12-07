@@ -39,7 +39,7 @@ bun start -i                 # or: bun run tui, tigergrid -i
 bun start -i -m tokens -t codex   # the other flags set where it starts
 ```
 
-`-i` opens a fullscreen TUI with the same graph, stats and exports. Keys switch what's shown: `← →` metric, `t` tool, `c` cells, `l` light/dark, `+ -` four weeks more or fewer, `[ ]` move the window four weeks back or forward, `g` git on/off, `s` / `j` write `out/tigergrid.svg` / `.json`, `r` rescan, `?` help, `q` quit. Type `/` for commands that mirror the flags: `/metric prompts,sessions,ai`, `/tool codex`, `/weeks 26` (or `fit`), `/cells wide`, `/theme light`, `/git off`, `/svg [file]`, `/json [file]`, `/csv [file]`. The window starts at 52 weeks ending today (or `-w`), and `+ -` widen or narrow it from there. `[` moves it back through your history, as far as the week of your first recorded day, and `]` forward again, never past today; the headline then reads `in the 52 weeks to <date>`. A line above the graph names the window's first and last day. The stats and the `/svg`, `/json` and `/csv` exports always cover the window on screen. When the window is wider than the terminal, the graph shows its most recent weeks and says so. How it's built and tested: [docs/TUI.md](docs/TUI.md).
+`-i` opens a fullscreen TUI with the same graph, stats and exports. Keys switch what's shown: `← →` metric, `t` tool, `c` cells, `l` light/dark, `+ -` four weeks more or fewer, `[ ]` move the window four weeks back or forward, `g` git on/off, `s` / `j` write `out/tigergrid.svg` / `.json`, `r` rescan, `?` help, `q` quit. Type `/` for commands that mirror the flags: `/metric prompts,sessions,ai`, `/tool codex`, `/weeks 26` (or `fit`), `/cells wide`, `/theme light`, `/git off`, `/svg [file]`, `/json [file]`, `/csv [file]`, `/md [file]`. The window starts at 52 weeks ending today (or `-w`), and `+ -` widen or narrow it from there. `[` moves it back through your history, as far as the week of your first recorded day, and `]` forward again, never past today; the headline then reads `in the 52 weeks to <date>`. A line above the graph names the window's first and last day. The stats and the `/svg`, `/json`, `/csv` and `/md` exports always cover the window on screen. When the window is wider than the terminal, the graph shows its most recent weeks and says so. How it's built and tested: [docs/TUI.md](docs/TUI.md).
 
 ### Exports
 
@@ -50,6 +50,7 @@ bun start -i -m tokens -t codex   # the other flags set where it starts
 | `bun run svg:combined` | `out/tigergrid-combined.svg`, 53 weeks of agent sessions, commits and AI-assisted commits as one [combined graph](#combined-graphs). Extra flags pass through; a `-m` list replaces the three: `bun run svg:combined -m prompts,ai` |
 | `bun run json`    | `out/tigergrid.json`, per-day sessions/prompts/tokens/commits/projects. Flags pass through too.             |
 | `bun run csv`     | `out/tigergrid.csv`, the same window as a table for spreadsheets: [one row per day](#csv). Flags pass through too. |
+| `bun run md`      | `out/tigergrid.md` and `out/tigergrid.svg`: a [Markdown report](#markdown-report) of the last 52 weeks, with projects, repos, sessions and commits. Flags pass through too. |
 
 #### CSV
 
@@ -60,6 +61,26 @@ date,claude_sessions,codex_sessions,claude_prompts,codex_prompts,claude_tokens,c
 ```
 
 `date` is the local calendar day (`YYYY-MM-DD`); every other value is a whole number, counted as in `--json`, with tokens meaning fresh tokens. There are no total columns, since `claude_prompts + codex_prompts` is one formula, and no projects, which don't fit one cell; `--json` has them. `--json` and `--csv` both print to stdout, so a run takes one or the other.
+
+#### Markdown report
+
+`--md <file>` writes a report of the window as plain GitHub-flavoured Markdown (headings, tables, emphasis), and the graph as an SVG with the same name next to it, which the report shows. Any Markdown tool turns it into HTML or PDF; `pandoc out/tigergrid.md -o report.html`, for one. The graph and stats still print as usual. The report has:
+
+1. **What was scanned**: the window, the transcripts, repos, roots and authors.
+2. **Summary**: sessions, prompts and fresh tokens per tool; commits, AI co-authored, made during a session, lines added and removed, issues referenced; active days, streaks and the busiest day.
+3. **Month by month**: the CSV's numbers by month, with a bar per week of each month's prompts. Months before the first record are left out.
+4. **Projects**: an overview line each, then a section for each of the 12 busiest: its repos and folders, the models it used, the issues its commits name, its 10 busiest sessions and the commits made during them.
+5. **Models**: tokens per model over the window.
+6. **How this report links things**: the rules below, so a reader can check every number.
+
+The report links what the other exports only count:
+
+- **Session → project.** A session belongs to the folder it ran in, taken up to the innermost repo that holds it. A folder that isn't in a repo but holds repos, and that a session ran in (`~/develop/acme` with `api` and `web` in it), becomes one project with those repos in it. So does a repo with repos nested inside it. The home directory and the `--git-root` directories never group repos this way.
+- **Commit → session.** A commit belongs to a session when its author time falls while the session was active, or up to 30 minutes after, and the session ran in the commit's repo or in a folder above it. A session counts as active from one record to the next unless 30 minutes pass without one, so a session resumed a week later doesn't claim the commits in between. When several sessions fit, the one in the deepest folder wins.
+- **Gone folders.** Transcripts keep the folder a session ran in, even after it's moved or deleted. Those show as "no longer on disk", with their sessions, branches and models, but no commits, since there's no repo left to read.
+- **Issues** are GitHub-style references in commit messages: `#12`, `GH-12`, `owner/repo#12` or an issue URL.
+
+The report counts and links what's on this machine; it doesn't estimate time or effort. Line counts need one more `git log --shortstat` pass over the window's repos, which the other outputs skip because it makes git about ten times slower (around a second on a machine with 77 repos). The report names folders, branches and commit subjects, so read it before you share it.
 
 SVGs follow the viewer's `prefers-color-scheme`. Each metric has its own colour: lime (prompts), blue (sessions), violet (tokens), mint (commits), rose (AI-assisted commits). Light ramps run from pastel tag fills to saturated tag text; dark ramps go from dim tints to neon on a near-black card. Colours live in `PALETTES` / `THEME` in `src/grid.ts`.
 
@@ -108,16 +129,18 @@ for (const [date, day] of days) console.log(date, day.prompts.claude + day.promp
 | `loadClaude(days, since, root?)`               | Adds Claude Code transcripts from `since` (a `YYYY-MM-DD` day key) to `days`; returns files read |
 | `loadCodex(days, since, home?)`                | The same for Codex rollouts                                                                      |
 | `loadGit(days, since, roots, authors)`         | The same for commits by `authors` in the repos under `roots`; returns repos read                 |
-| `loadSources(options, since)`                  | All three in parallel, as the CLI runs them; returns the days and what was read                  |
+| `loadSources(options, since)`                  | All three in parallel, as the CLI runs them; returns the days, each session and commit (`activity`), and what was read |
 | `CLAUDE_PROJECTS`, `CODEX_HOME`                | The default locations                                                                            |
-| `Day`, `Days`, `Tool`, `LoadOptions`, `Loaded` | Types                                                                                            |
+| `Day`, `Days`, `Tool`, `LoadOptions`, `Loaded`, `Activity`, `Session`, `SessionDay`, `Commit` | Types                                                    |
 
 The counting rules are the ones under [Sources and counting rules](#sources-and-counting-rules). `bun run build:lib` builds the package into `dist/lib` (packing builds it too). `bun run test:lib` installs it into a scratch project, runs it under Node.js against the fixtures, and type-checks a strict NodeNext consumer against its declarations; CI runs that on Node.js 22.17 and 24.
 
 Grid’s intended boundary is resolving agent activity to repositories. Applications consuming its data own
-any higher-level grouping of repositories into projects. The current daily export
-still uses shortened working-directory labels; canonical repository resolution and
-session-level exports are planned.
+any higher-level grouping of repositories into projects. The daily export still uses shortened
+working-directory labels. `loadSources` also returns each session (folder, branches, active times,
+per-day prompts and tokens per model) and each commit (repo, time, subject, AI flag, issue references),
+and the [Markdown report](#markdown-report) resolves sessions to repos from them; its grouping into
+projects is a folder-based one for reading the report, not a canonical one.
 
 ## Standalone binaries
 

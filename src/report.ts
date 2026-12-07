@@ -1,15 +1,24 @@
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import type { JsonDay, SummaryLine, View } from '../types/cli';
+import { homedir } from 'node:os';
+import { basename, dirname, resolve } from 'node:path';
+import type { LineStats } from '../types/activity';
+import type { JsonDay, Loaded, LoadOptions, SummaryLine, View } from '../types/cli';
 import type { Day, Days, Tool } from '../types/days';
 import type { CellStyle, Grid, Metric, Summary, ToolFilter } from '../types/grid';
 import { dayKeysBetween } from './days';
 import { buildGrid, fmt, METRIC_LABEL, summarize } from './grid';
+import { markdownReport } from './markdown';
+import { buildReport } from './projects';
+import { CLAUDE_PROJECTS } from './sources/claude';
+import { CODEX_HOME } from './sources/codex';
+import { lineStats } from './sources/git';
 import { renderBarsSvg, renderSvg } from './render/svg';
 import { dim } from './render/terminal';
 
 // What the CLI prints and the TUI shows, computed once for both: the graph's grids and
-// summaries, the headline, the stats block, the JSON rows, the CSV table and the SVG file.
+// summaries, the headline, the stats block, the JSON rows, the CSV table, the SVG file and the
+// Markdown report.
 
 export const TOOL_LABEL: Record<ToolFilter, string> = {
 	all: 'Claude Code + Codex',
@@ -288,4 +297,57 @@ export async function writeSvg(file: string, view: View, filter: ToolFilter, cel
 	await mkdir(dirname(path), { recursive: true });
 	await writeFile(path, svg);
 	return path;
+}
+
+/**
+ * Write the Markdown report for the window `since` to `until`, and the graph as an SVG next to
+ * it (same name, `.svg`), which the report shows. Reads the window's line counts from git first,
+ * the one part of the report the scan doesn't already have. Creates the file's directory.
+ *
+ * @returns the absolute paths of the report and the SVG.
+ * Called by: cli (main), tui (App).
+ * Calls: writeSvg, lineStats, buildReport, markdownReport, totalsLine, mkdir, writeFile.
+ */
+export async function writeMarkdown(
+	file: string,
+	loaded: Loaded,
+	view: View,
+	settings: {
+		filter: ToolFilter;
+		cells: CellStyle;
+		sources: LoadOptions;
+		since: string;
+		until: string;
+		version: string;
+	}
+): Promise<{ report: string; svg: string }> {
+	const { filter, cells, sources, since, until, version } = settings;
+	const path = resolve(file);
+	const svg = await writeSvg(`${path.replace(/\.md$/i, '')}.svg`, view, filter, cells);
+	const { activity } = loaded;
+	const touched = [
+		...new Set(
+			activity.commits.filter((commit) => commit.day >= since && commit.day <= until).map((commit) => commit.repo)
+		)
+	];
+	const lines = sources.withGit ? await lineStats(touched, since, activity.authors) : new Map<string, LineStats>();
+	const home = homedir();
+	const report = buildReport(activity, since, until, { home, exists: existsSync, lines });
+	const text = markdownReport(loaded.days, report, {
+		generated: new Date(),
+		version,
+		home,
+		claudeFiles: loaded.claudeFiles,
+		codexFiles: loaded.codexFiles,
+		repos: loaded.repos,
+		withGit: sources.withGit,
+		claudeDir: sources.claudeDir ?? CLAUDE_PROJECTS,
+		codexDir: sources.codexDir ?? CODEX_HOME,
+		gitRoots: sources.gitRoots,
+		authors: sources.authors,
+		image: { file: basename(svg), alt: `${totalsLine(view)}, ${since} – ${until}` }
+	});
+	await mkdir(dirname(path), { recursive: true });
+	await writeFile(path, text);
+	return { report: path, svg };
 }

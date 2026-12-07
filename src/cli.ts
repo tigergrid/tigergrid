@@ -8,7 +8,17 @@ import { defaultConfigPath, expandPath, loadConfig } from './config';
 import { dayKey } from './days';
 import { gridStart, isMetric, isToolFilter } from './grid';
 import { ALL_HISTORY, loadSources } from './load';
-import { buildView, csvText, jsonRows, scopeOf, sliceView, summaryLines, totalsLine, writeSvg } from './report';
+import {
+	buildView,
+	csvText,
+	jsonRows,
+	scopeOf,
+	sliceView,
+	summaryLines,
+	totalsLine,
+	writeMarkdown,
+	writeSvg
+} from './report';
 import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } from './render/terminal';
 import { detectTheme, isTerminalTheme } from './render/theme';
 import pkg from '../package.json';
@@ -32,6 +42,8 @@ Usage: tigergrid [options]
       --config <file>   settings file                                (default: ~/.config/tigergrid/config.json)
       --no-git          skip the git scan
       --svg <file>      also write an embeddable SVG
+      --md <file>       also write a Markdown report of the window: totals, months, and
+                        projects with their repos, sessions and commits (plus its SVG)
       --json            print per-day data as JSON instead of the graph
       --csv             print every day in the window as CSV instead of the graph
       --cells <style>   matrix | wide                                (default: matrix)
@@ -60,6 +72,7 @@ const { values: args } = parseArgs({
 		config: { type: 'string' },
 		'no-git': { type: 'boolean', default: false },
 		svg: { type: 'string' },
+		md: { type: 'string' },
 		json: { type: 'boolean', default: false },
 		csv: { type: 'boolean', default: false },
 		cells: { type: 'string', default: 'matrix' },
@@ -133,7 +146,7 @@ function printSummary(lines: SummaryLine[]) {
  * Called by: module top level.
  * Calls: versionLine, die, readConfig, expandPath, isMetric, isToolFilter, isCellStyle, isTerminalTheme, cellWidth, barsWidth, detectTheme,
  *        runTui (tui/app, loaded on demand), loadSources, jsonRows, csvText, buildView, sliceView, scopeOf, totalsLine, renderGrid,
- *        renderBars, summaryLines, printSummary, writeSvg.
+ *        renderBars, summaryLines, printSummary, writeSvg, writeMarkdown.
  */
 async function main() {
 	if (args.version) {
@@ -188,7 +201,7 @@ async function main() {
 	}
 
 	// All history, so colour levels rank each day against every other; the window is cut out below.
-	const { days, claudeFiles, codexFiles, repos, seconds } = await loadSources(sources, ALL_HISTORY);
+	const { days, activity, claudeFiles, codexFiles, repos, seconds } = await loadSources(sources, ALL_HISTORY);
 	const since = dayKey(gridStart(weeks));
 	const until = dayKey(new Date());
 
@@ -226,6 +239,12 @@ async function main() {
 	);
 
 	if (args.svg) console.log(dim(`  wrote ${await writeSvg(args.svg, view, filter, cells)}`));
+	if (args.md) {
+		const loaded = { days, activity, claudeFiles, codexFiles, repos, seconds };
+		const settings = { filter, cells, sources, since, until, version: pkg.version };
+		const written = await writeMarkdown(args.md, loaded, view, settings);
+		console.log(dim(`  wrote ${written.report} and ${written.svg}`));
+	}
 	console.log();
 }
 

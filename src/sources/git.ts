@@ -2,7 +2,9 @@ import { spawn } from 'node:child_process';
 import { existsSync, type Dirent } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
+import type { Activity, LineStats } from '../../types/activity';
 import type { Days } from '../../types/days';
+import { emptyActivity, issueRefs } from '../activity';
 import { day, keyOfTimestamp } from '../days';
 
 // Trailers and footers that agents add to the commits they author.
@@ -76,7 +78,7 @@ export async function findRepos(dir: string, maxDepth: number): Promise<string[]
  * Run a git command against `repo`, discarding stderr (repos without commits just print nothing).
  *
  * @returns git's stdout as text.
- * Called by: loadGit, cli.gitAuthors.
+ * Called by: loadGit, lineStats, load.gitAuthors.
  * Calls: spawn (git).
  */
 export function gitOutput(repo: string, args: string[]): Promise<string> {
@@ -97,41 +99,89 @@ export function gitOutput(repo: string, args: string[]): Promise<string> {
  * Count the user's commits per day across every repo under `roots` (and their submodules), and how many of them
  * an agent co-authored (matched by AI_MARKERS). Reads all branches, remotes and tags but not
  * stashes. Commits are filtered by `authors`, limited to `since`, and deduplicated by hash
- * because worktrees and clones share history.
+ * because worktrees and clones share history: repos are read in path order, so history they
+ * share always goes to the same one. Each commit is also recorded whole in `activity`, with the
+ * repos, roots and authors of the scan.
  *
- * @returns the number of repositories scanned; mutates `days` (commits, aiCommits).
+ * @returns the number of repositories scanned; mutates `days` (commits, aiCommits) and `activity`.
  * Called by: cli, tests.
- * Calls: findRepos, gitOutput, keyOfTimestamp, day.
+ * Calls: findRepos, gitOutput, keyOfTimestamp, day, issueRefs.
  */
-export async function loadGit(days: Days, since: string, roots: string[], authors: string[]): Promise<number> {
+export async function loadGit(
+	days: Days,
+	since: string,
+	roots: string[],
+	authors: string[],
+	activity: Activity = emptyActivity()
+): Promise<number> {
 	const seen = new Set<string>();
 	const found = await Promise.all(roots.filter((root) => existsSync(root)).map((root) => findRepos(root, 4)));
 	// The same repo can be reached twice: overlapping roots, or a submodule within the walk's depth.
-	const repos = [...new Set(found.flat())];
-	const authorArgs = authors.map((author) => `--author=${author}`);
+	const repos = [...new Set(found.flat())].sort();
+	activity.repos = repos;
+	activity.roots = roots;
+	activity.authors = authors;
 
-	await Promise.all(
-		repos.map(async (repo) => {
-			// Every branch, remote and tag, but not refs/stash: stash entries are commits too.
-			const refs = ['--branches', '--remotes', '--tags'];
-			const out = await gitOutput(repo, [
-				'log',
-				...refs,
-				`--since=${since}`,
-				...authorArgs,
-				'--format=%H%x1f%aI%x1f%B%x1e'
-			]);
-			for (const entry of out.split('\x1e')) {
-				const [hash, date, body] = entry.trim().split('\x1f');
-				if (!hash || seen.has(hash)) continue;
-				seen.add(hash);
-				const key = keyOfTimestamp(date);
-				if (!key || key < since) continue;
-				const aggregate = day(days, key);
-				aggregate.commits++;
-				if (AI_MARKERS.test(body ?? '')) aggregate.aiCommits++;
-			}
-		})
-	);
+	const logs = await Promise.all(repos.map((repo) => gitOutput(repo, logArgs(since, authors, '%H%x1f%aI%x1f%B%x1e'))));
+	repos.forEach((repo, index) => {
+		for (const entry of (logs[index] ?? '').split('\x1e')) {
+			const [hash, date, body = ''] = entry.trim().split('\x1f');
+			if (!hash || !date || seen.has(hash)) continue;
+			seen.add(hash);
+			const key = keyOfTimestamp(date);
+			if (!key || key < since) continue;
+			const aggregate = day(days, key);
+			const ai = AI_MARKERS.test(body);
+			aggregate.commits++;
+			if (ai) aggregate.aiCommits++;
+			const subject = body.split('\n', 1)[0] ?? '';
+			activity.commits.push({ hash, repo, time: date, day: key, subject, ai, issues: issueRefs(body) });
+		}
+	});
 	return repos.length;
+}
+
+/**
+ * The `git log` arguments every scan shares: all branches, remotes and tags but not refs/stash
+ * (stash entries are commits too), from `since`, by `authors`, printed as `format`.
+ *
+ * @returns the arguments after `git -C <repo>`.
+ * Called by: loadGit, lineStats.
+ * Calls: nothing.
+ */
+const logArgs = (since: string, authors: string[], format: string): string[] => [
+	'log',
+	'--branches',
+	'--remotes',
+	'--tags',
+	`--since=${since}`,
+	...authors.map((author) => `--author=${author}`),
+	`--format=${format}`
+];
+
+/**
+ * Lines added and removed per commit in `repos` from `since`, read with `--shortstat`. It's a
+ * separate pass because diffing makes `git log` about ten times slower, so only the Markdown
+ * report pays for it, and only for its window. Merges and empty commits change no lines and get
+ * no entry.
+ *
+ * @returns commit hash → its line counts.
+ * Called by: report.writeMarkdown, tests.
+ * Calls: gitOutput, logArgs.
+ */
+export async function lineStats(repos: string[], since: string, authors: string[]): Promise<Map<string, LineStats>> {
+	const stats = new Map<string, LineStats>();
+	const logs = await Promise.all(
+		repos.map((repo) => gitOutput(repo, [...logArgs(since, authors, '%x1e%H'), '--shortstat']))
+	);
+	for (const entry of logs.flatMap((log) => log.split('\x1e'))) {
+		const [hash, ...rest] = entry.trim().split('\n');
+		const summary = rest.join(' ');
+		if (!hash || !summary) continue;
+		stats.set(hash, {
+			added: Number(/(\d+) insertion/.exec(summary)?.[1] ?? 0),
+			removed: Number(/(\d+) deletion/.exec(summary)?.[1] ?? 0)
+		});
+	}
+	return stats;
 }
