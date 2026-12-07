@@ -17,6 +17,7 @@ export type TuiAction =
 	| { kind: 'set'; changes: Partial<TuiState> }
 	| { kind: 'svg'; file: string }
 	| { kind: 'json'; file: string }
+	| { kind: 'csv'; file: string }
 	| { kind: 'rescan' }
 	| { kind: 'help' }
 	| { kind: 'quit' }

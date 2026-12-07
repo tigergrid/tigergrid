@@ -13,6 +13,24 @@ export const dayKey = (date: Date): string =>
 	`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 /**
+ * Every day key from `first` to `last`, both included, in order. Steps by calendar day, so a
+ * daylight-saving change never skips or repeats a day.
+ *
+ * @returns the keys; empty when `last` is before `first`.
+ * Called by: report.csvText.
+ * Calls: dayKey.
+ */
+export function dayKeysBetween(first: string, last: string): string[] {
+	const [year = 0, month = 1, date = 1] = first.split('-').map(Number);
+	const keys: string[] = [];
+	for (let current = new Date(year, month - 1, date); dayKey(current) <= last;) {
+		keys.push(dayKey(current));
+		current = new Date(current.getFullYear(), current.getMonth(), current.getDate() + 1);
+	}
+	return keys;
+}
+
+/**
  * Turn an ISO timestamp from a transcript or git log into a local day key.
  *
  * @returns the day key, or `null` when the timestamp is missing or unparseable.

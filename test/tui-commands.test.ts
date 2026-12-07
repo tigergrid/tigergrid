@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { TuiState } from '../types/tui';
-import { DEFAULT_JSON, DEFAULT_SVG, hotkey, parseCommand, suggestionsFor, usageFor } from '../src/tui/commands';
+import {
+	DEFAULT_CSV,
+	DEFAULT_JSON,
+	DEFAULT_SVG,
+	hotkey,
+	parseCommand,
+	suggestionsFor,
+	usageFor
+} from '../src/tui/commands';
 
 const STATE: TuiState = {
 	metrics: ['prompts'],
@@ -28,6 +36,8 @@ describe('parseCommand', () => {
 	test('exports default to out/, or take a file', () => {
 		expect(parseCommand('/svg')).toEqual({ kind: 'svg', file: DEFAULT_SVG });
 		expect(parseCommand('/json  data/days.json ')).toEqual({ kind: 'json', file: 'data/days.json' });
+		expect(parseCommand('/csv')).toEqual({ kind: 'csv', file: DEFAULT_CSV });
+		expect(parseCommand('/csv data/days.csv')).toEqual({ kind: 'csv', file: 'data/days.csv' });
 	});
 
 	test('bad arguments name the problem and the usage', () => {

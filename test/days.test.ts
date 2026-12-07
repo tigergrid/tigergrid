@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Days } from '../types/days';
-import { bumpProject, day, dayKey, keyOfTimestamp, projectName, readJsonl } from '../src/days';
+import { bumpProject, day, dayKey, dayKeysBetween, keyOfTimestamp, projectName, readJsonl } from '../src/days';
 
 // bun test runs in UTC unless TZ is set, so local day keys equal UTC dates here.
 
@@ -75,5 +75,34 @@ describe('readJsonl', () => {
 		// The fixture has 13 lines; the 13th is cut off mid-write.
 		expect(records).toHaveLength(12);
 		expect(records.at(-1)).toMatchObject({ message: { content: [{ text: 'Shipped.' }] } });
+	});
+});
+
+describe('dayKeysBetween', () => {
+	test('lists every day from first to last, both included, across month and year ends', () => {
+		expect(dayKeysBetween('2026-12-30', '2027-01-02')).toEqual([
+			'2026-12-30',
+			'2026-12-31',
+			'2027-01-01',
+			'2027-01-02'
+		]);
+		expect(dayKeysBetween('2028-02-28', '2028-03-01')).toEqual(['2028-02-28', '2028-02-29', '2028-03-01']);
+	});
+
+	test('is one day when first is last, and empty when last comes first', () => {
+		expect(dayKeysBetween('2026-09-08', '2026-09-08')).toEqual(['2026-09-08']);
+		expect(dayKeysBetween('2026-09-08', '2026-09-07')).toEqual([]);
+	});
+
+	test('neither skips nor repeats a day across a daylight-saving change', () => {
+		const zone = process.env.TZ;
+		process.env.TZ = 'Europe/Vienna';
+		try {
+			// Clocks went forward on 29 March 2026 and back on 25 October 2026.
+			expect(dayKeysBetween('2026-03-28', '2026-03-30')).toEqual(['2026-03-28', '2026-03-29', '2026-03-30']);
+			expect(dayKeysBetween('2026-10-24', '2026-10-26')).toEqual(['2026-10-24', '2026-10-25', '2026-10-26']);
+		} finally {
+			process.env.TZ = zone;
+		}
 	});
 });

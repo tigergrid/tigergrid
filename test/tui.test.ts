@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Terminal as Screen } from '@xterm/headless';
 import type { JsonDay } from '../types/cli';
+import { CSV_COLUMNS } from '../src/report';
 import { buildGitFixture } from './helpers/git-fixture';
 
 const COLS = 100;
@@ -309,6 +310,16 @@ describe(`tigergrid -i (${COMMAND.join(' ')})`, () => {
 			// Our own --json shape, which types/cli.ts defines.
 			const rows = JSON.parse(readFileSync(path, 'utf8')) as JsonDay[];
 			expect(rows.map((row) => row.date)).toContain('2026-09-08');
+		});
+
+		test('/csv writes one row per day of the scanned window', async () => {
+			const path = join(out, 'tui.csv');
+			await session.send(`/csv ${path}`);
+			await session.send('\r');
+			await session.waitFor(`wrote ${path}`);
+			const lines = readFileSync(path, 'utf8').trim().split('\n');
+			expect(lines[0]).toBe(CSV_COLUMNS.join(','));
+			expect(lines.find((line) => line.startsWith('2026-09-09,'))).toBe('2026-09-09,2,0,2,0,750,0,1,1');
 		});
 
 		test('resize re-fits the graph', async () => {

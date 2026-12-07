@@ -3,12 +3,13 @@ import { dirname, resolve } from 'node:path';
 import type { JsonDay, SummaryLine, View } from '../types/cli';
 import type { Day, Days, Tool } from '../types/days';
 import type { CellStyle, Grid, Metric, Summary, ToolFilter } from '../types/grid';
+import { dayKey, dayKeysBetween } from './days';
 import { buildGrid, fmt, METRIC_LABEL, summarize } from './grid';
 import { renderBarsSvg, renderSvg } from './render/svg';
 import { dim } from './render/terminal';
 
 // What the CLI prints and the TUI shows, computed once for both: the graph's grids and
-// summaries, the headline, the stats block, the JSON rows and the SVG file.
+// summaries, the headline, the stats block, the JSON rows, the CSV table and the SVG file.
 
 export const TOOL_LABEL: Record<ToolFilter, string> = {
 	all: 'Claude Code + Codex',
@@ -163,6 +164,74 @@ export const jsonRows = (days: Days): JsonDay[] =>
 	[...days.entries()]
 		.sort(([left], [right]) => left.localeCompare(right))
 		.map(([date, aggregate]) => toJsonDay(date, aggregate));
+
+/** The `--csv` header. Every value under it is a day key or a whole number, so nothing needs quoting. */
+export const CSV_COLUMNS = [
+	'date',
+	'claude_sessions',
+	'codex_sessions',
+	'claude_prompts',
+	'codex_prompts',
+	'claude_tokens',
+	'codex_tokens',
+	'commits',
+	'ai_commits'
+] as const;
+
+/**
+ * One day's counts in CSV_COLUMNS order, after the date; all zeros for a day with no activity.
+ *
+ * @returns the eight numbers.
+ * Called by: csvText.
+ * Calls: nothing.
+ */
+const csvCounts = (aggregate: Day | undefined): number[] =>
+	aggregate
+		? [
+				aggregate.sessions.claude.size,
+				aggregate.sessions.codex.size,
+				aggregate.prompts.claude,
+				aggregate.prompts.codex,
+				aggregate.tokens.claude,
+				aggregate.tokens.codex,
+				aggregate.commits,
+				aggregate.aiCommits
+			]
+		: [0, 0, 0, 0, 0, 0, 0, 0];
+
+/**
+ * The `--csv` output: a header, then one row for every day from `since` to today, zeros on
+ * quiet days so the dates run without gaps in a spreadsheet chart. Days outside that range
+ * (a clock-skewed timestamp from the future) widen it rather than being dropped. Projects are
+ * left out: they don't fit one cell, and `--json` has them.
+ *
+ * @returns the CSV text, ending in a newline.
+ * Called by: cli (main), writeCsv, tests.
+ * Calls: dayKey, dayKeysBetween, csvCounts.
+ */
+export function csvText(days: Days, since: string, today = new Date()): string {
+	const loaded = [...days.keys()].sort();
+	const todayKey = dayKey(today);
+	const first = loaded[0] !== undefined && loaded[0] < since ? loaded[0] : since;
+	const latest = loaded.at(-1);
+	const last = latest !== undefined && latest > todayKey ? latest : todayKey;
+	const rows = dayKeysBetween(first, last).map((date) => [date, ...csvCounts(days.get(date))].join(','));
+	return [CSV_COLUMNS.join(','), ...rows].join('\n') + '\n';
+}
+
+/**
+ * Write the `--csv` table to a file, creating its directory.
+ *
+ * @returns the absolute path written.
+ * Called by: tui (App).
+ * Calls: csvText, mkdir, writeFile.
+ */
+export async function writeCsv(file: string, days: Days, since: string): Promise<string> {
+	const path = resolve(file);
+	await mkdir(dirname(path), { recursive: true });
+	await writeFile(path, csvText(days, since));
+	return path;
+}
 
 /**
  * Write every loaded day as JSON (the `--json` rows) to a file, creating its directory.

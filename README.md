@@ -35,7 +35,7 @@ bun start -i                 # or: bun run tui, tigergrid -i
 bun start -i -m tokens -t codex   # the other flags set where it starts
 ```
 
-`-i` opens a fullscreen TUI with the same graph, stats and exports. Keys switch what's shown: `← →` metric, `t` tool, `c` cells, `l` light/dark, `+ -` four weeks more or fewer, `g` git on/off, `s` / `j` write `out/tigergrid.svg` / `.json`, `r` rescan, `?` help, `q` quit. Type `/` for commands that mirror the flags: `/metric prompts,sessions,ai`, `/tool codex`, `/weeks 26` (or `fit`), `/cells wide`, `/theme light`, `/git off`, `/svg [file]`, `/json [file]`. When the window is wider than the terminal, the graph shows the most recent weeks that fit and the stats still cover the whole window. How it's built and tested: [docs/TUI.md](docs/TUI.md).
+`-i` opens a fullscreen TUI with the same graph, stats and exports. Keys switch what's shown: `← →` metric, `t` tool, `c` cells, `l` light/dark, `+ -` four weeks more or fewer, `g` git on/off, `s` / `j` write `out/tigergrid.svg` / `.json`, `r` rescan, `?` help, `q` quit. Type `/` for commands that mirror the flags: `/metric prompts,sessions,ai`, `/tool codex`, `/weeks 26` (or `fit`), `/cells wide`, `/theme light`, `/git off`, `/svg [file]`, `/json [file]`, `/csv [file]`. When the window is wider than the terminal, the graph shows the most recent weeks that fit and the stats still cover the whole window. How it's built and tested: [docs/TUI.md](docs/TUI.md).
 
 ### Exports
 
@@ -45,6 +45,17 @@ bun start -i -m tokens -t codex   # the other flags set where it starts
 | `bun run svg:all` | `out/tigergrid-<metric>.svg` for all five metrics. Extra flags pass through: `bun run svg:all --cells wide`. `-m prompts,sessions,ai` writes just those, plus their combined graph `tigergrid-prompts-sessions-ai.svg` |
 | `bun run svg:combined` | `out/tigergrid-combined.svg`, 53 weeks of agent sessions, commits and AI-assisted commits as one [combined graph](#combined-graphs). Extra flags pass through; a `-m` list replaces the three: `bun run svg:combined -m prompts,ai` |
 | `bun run json`    | `out/tigergrid.json`, per-day sessions/prompts/tokens/commits/projects. Flags pass through too.             |
+| `bun run csv`     | `out/tigergrid.csv`, the same window as a table for spreadsheets: [one row per day](#csv). Flags pass through too. |
+
+#### CSV
+
+`--csv` prints one row for every day from the start of the window to today, quiet days included as zeros, so the dates run without gaps when you chart them. The columns:
+
+```
+date,claude_sessions,codex_sessions,claude_prompts,codex_prompts,claude_tokens,codex_tokens,commits,ai_commits
+```
+
+`date` is the local calendar day (`YYYY-MM-DD`); every other value is a whole number, counted as in `--json`, with tokens meaning fresh tokens. There are no total columns, since `claude_prompts + codex_prompts` is one formula, and no projects, which don't fit one cell; `--json` has them. `--json` and `--csv` both print to stdout, so a run takes one or the other.
 
 SVGs follow the viewer's `prefers-color-scheme`. Each metric has its own colour: lime (prompts), blue (sessions), violet (tokens), mint (commits), rose (AI-assisted commits). Light ramps run from pastel tag fills to saturated tag text; dark ramps go from dim tints to neon on a near-black card. Colours live in `PALETTES` / `THEME` in `src/grid.ts`.
 

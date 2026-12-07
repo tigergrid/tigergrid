@@ -8,7 +8,7 @@ import { dayKey } from '../days';
 import { gridStart, PALETTES } from '../grid';
 import { loadSources } from '../load';
 import { barsWidth, cellWidth, renderBars, renderGrid } from '../render/terminal';
-import { buildView, scopeOf, summaryLines, totalsLine, writeJson, writeSvg } from '../report';
+import { buildView, scopeOf, summaryLines, totalsLine, writeCsv, writeJson, writeSvg } from '../report';
 import { COMMANDS, hotkey, KEYS, parseCommand, suggestionsFor, usageFor } from './commands';
 
 // The interactive TUI (`tigergrid -i`): the same graph, stats and exports as the CLI, drawn
@@ -160,7 +160,7 @@ function HelpPanel() {
  *
  * @returns the whole screen, sized to the terminal.
  * Called by: runTui.
- * Calls: loadSources, buildView, hotkey, parseCommand, suggestionsFor, usageFor, writeSvg, writeJson, the panels.
+ * Calls: loadSources, buildView, hotkey, parseCommand, suggestionsFor, usageFor, exportFile, the panels.
  */
 function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) {
 	const { exit } = useApp();
@@ -206,11 +206,24 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 	const usage = suggestions.length ? null : usageFor(line);
 
 	/**
+	 * Write one export: the SVG card for what is shown, or every loaded day as JSON or CSV.
+	 *
+	 * @returns the absolute path written.
+	 * Called by: apply.
+	 * Calls: writeSvg, writeJson, writeCsv.
+	 */
+	function exportFile(kind: 'svg' | 'json' | 'csv', file: string, data: Loaded, shownView: View): Promise<string> {
+		if (kind === 'svg') return writeSvg(file, shownView, state.tool, state.cells);
+		if (kind === 'json') return writeJson(file, data.days);
+		return writeCsv(file, data.days, data.since);
+	}
+
+	/**
 	 * Carry out a hotkey's or command's action.
 	 *
 	 * @returns nothing; updates state, starts a scan or an export, or exits.
 	 * Called by: App's input handler.
-	 * Calls: setScan, writeSvg, writeJson, exit.
+	 * Calls: setScan, exportFile, exit.
 	 */
 	function apply(action: TuiAction) {
 		switch (action.kind) {
@@ -225,13 +238,10 @@ function App({ initial, sources }: { initial: TuiState; sources: LoadOptions }) 
 				return;
 			}
 			case 'svg':
-			case 'json': {
+			case 'json':
+			case 'csv': {
 				if (!loaded || !view) return setMessage({ text: 'still scanning; try again in a moment', error: true });
-				const written =
-					action.kind === 'svg'
-						? writeSvg(action.file, view, state.tool, state.cells)
-						: writeJson(action.file, loaded.days);
-				written
+				exportFile(action.kind, action.file, loaded, view)
 					.then((path) => setMessage({ text: `wrote ${path}`, error: false }))
 					.catch((error: unknown) => setMessage({ text: `could not write: ${errorText(error)}`, error: true }));
 				return;

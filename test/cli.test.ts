@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { JsonDay } from '../types/cli';
 import { loadConfig } from '../src/config';
+import { dayKey } from '../src/days';
+import { gridStart } from '../src/grid';
+import { CSV_COLUMNS } from '../src/report';
 import { buildGitFixture } from './helpers/git-fixture';
 
 // End-to-end: run the real CLI against all fixtures. The window is 520 weeks so the
@@ -257,5 +260,32 @@ describe('config file', () => {
 
 	test('config.example.json in the repo is valid', () => {
 		expect(loadConfig('config.example.json', true).gitRoots).toHaveLength(2);
+	});
+});
+
+describe('--csv', () => {
+	const { code, stdout } = cli('--csv', ...FIXTURE_ARGS);
+	const lines = stdout.trim().split('\n');
+	const byDate = new Map(lines.slice(1).map((line) => [line.slice(0, 10), line]));
+
+	test('prints the header, then one row per day from the window start to today', () => {
+		expect(code).toBe(0);
+		expect(lines[0]).toBe(CSV_COLUMNS.join(','));
+		// 520 weeks back to a Sunday, through today.
+		expect(lines.length - 1).toBe(519 * 7 + new Date().getDay() + 1);
+		expect(lines[1]?.slice(0, 10)).toBe(dayKey(gridStart(520)));
+		expect(lines.at(-1)?.slice(0, 10)).toBe(dayKey(new Date()));
+	});
+
+	test('counts as --json does, with zeros on quiet days', () => {
+		expect(byDate.get('2026-09-09')).toBe('2026-09-09,2,0,2,0,750,0,1,1');
+		expect(byDate.get('2026-09-12')).toBe('2026-09-12,0,1,0,1,0,1200,1,1');
+		expect(byDate.get('2026-09-01')).toBe('2026-09-01,0,0,0,0,0,0,0,0');
+	});
+
+	test('cannot be combined with --json', () => {
+		const result = cli('--csv', '--json', ...FIXTURE_ARGS);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain('tigergrid: --json and --csv both print to stdout; pick one');
 	});
 });

@@ -8,7 +8,7 @@ import { defaultConfigPath, expandPath, loadConfig } from './config';
 import { dayKey } from './days';
 import { gridStart, isMetric, isToolFilter } from './grid';
 import { loadSources } from './load';
-import { buildView, jsonRows, scopeOf, summaryLines, totalsLine, writeSvg } from './report';
+import { buildView, csvText, jsonRows, scopeOf, summaryLines, totalsLine, writeSvg } from './report';
 import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } from './render/terminal';
 import { detectTheme, isTerminalTheme } from './render/theme';
 import pkg from '../package.json';
@@ -30,6 +30,7 @@ Usage: tigergrid [options]
       --no-git          skip the git scan
       --svg <file>      also write an embeddable SVG
       --json            print per-day data as JSON instead of the graph
+      --csv             print every day in the window as CSV instead of the graph
       --cells <style>   matrix | wide                                (default: matrix)
       --theme <name>    light | dark                                 (default: ask the terminal)
   -i, --interactive     open the interactive TUI; the other flags set where it starts
@@ -57,6 +58,7 @@ const { values: args } = parseArgs({
 		'no-git': { type: 'boolean', default: false },
 		svg: { type: 'string' },
 		json: { type: 'boolean', default: false },
+		csv: { type: 'boolean', default: false },
 		cells: { type: 'string', default: 'matrix' },
 		theme: { type: 'string' },
 		interactive: { type: 'boolean', short: 'i', default: false },
@@ -121,13 +123,13 @@ function printSummary(lines: SummaryLine[]) {
 
 /**
  * Entry point: validate flags and the settings file, then either open the TUI, or load all sources in parallel from
- * the start of the grid window and dump JSON or print the graph and summary, writing the SVG
+ * the start of the grid window and dump JSON or CSV, or print the graph and summary, writing the SVG
  * if asked.
  *
- * @returns resolves when output is written or the TUI closes; exits early on `--help`, bad flags, or `--json`.
+ * @returns resolves when output is written or the TUI closes; exits early on `--help`, bad flags, `--json` or `--csv`.
  * Called by: module top level.
  * Calls: versionLine, die, readConfig, expandPath, isMetric, isToolFilter, isCellStyle, isTerminalTheme, cellWidth, barsWidth, detectTheme,
- *        runTui (tui/app, loaded on demand), loadSources, jsonRows, buildView, scopeOf, totalsLine, renderGrid,
+ *        runTui (tui/app, loaded on demand), loadSources, jsonRows, csvText, buildView, scopeOf, totalsLine, renderGrid,
  *        renderBars, summaryLines, printSummary, writeSvg.
  */
 async function main() {
@@ -152,6 +154,7 @@ async function main() {
 	if (!isCellStyle(args.cells)) die(`unknown cell style "${args.cells}"`);
 	const cells: CellStyle = args.cells;
 	if (args.theme !== undefined && !isTerminalTheme(args.theme)) die(`unknown theme "${args.theme}"`);
+	if (args.json && args.csv) die('--json and --csv both print to stdout; pick one');
 
 	const weekWidth = combined ? barsWidth(metrics.length) : cellWidth(cells);
 	const fitWeeks = Math.floor(((process.stdout.columns || 110) - 6) / weekWidth);
@@ -180,10 +183,14 @@ async function main() {
 		return;
 	}
 
-	const { days, claudeFiles, codexFiles, repos, seconds } = await loadSources(sources, dayKey(gridStart(weeks)));
+	const { days, claudeFiles, codexFiles, repos, since, seconds } = await loadSources(sources, dayKey(gridStart(weeks)));
 
 	if (args.json) {
 		console.log(JSON.stringify(jsonRows(days), null, 2));
+		return;
+	}
+	if (args.csv) {
+		process.stdout.write(csvText(days, since));
 		return;
 	}
 

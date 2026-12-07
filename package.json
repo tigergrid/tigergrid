@@ -28,6 +28,7 @@
 		"svg:all": "bun scripts/svg-all.ts",
 		"svg:combined": "mkdir -p out && bun src/cli.ts -w 53 -m sessions,commits,ai --svg out/tigergrid-combined.svg",
 		"json": "mkdir -p out && bun src/cli.ts -w 53 --json > out/tigergrid.json",
+		"csv": "mkdir -p out && bun src/cli.ts -w 53 --csv > out/tigergrid.csv",
 		"test": "bun test",
 		"test:lib": "bun run build:lib && TIGERGRID_TEST_LIB=1 bun test test/lib.test.ts",
 		"check": "tsc --noEmit",
