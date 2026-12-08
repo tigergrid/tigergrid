@@ -6,7 +6,7 @@ import type { Days } from '../types/days';
 import { emptyActivity, issueRefs } from '../src/activity';
 import { loadClaude } from '../src/sources/claude';
 import { loadCodex } from '../src/sources/codex';
-import { lineStats, loadGit } from '../src/sources/git';
+import { gitSince, lineStats, loadGit } from '../src/sources/git';
 import { buildGitFixture } from './helpers/git-fixture';
 
 // The session and commit records the loaders keep for the Markdown report, from the fixtures
@@ -123,6 +123,18 @@ describe('lineStats', () => {
 		expect(stats.get(added)).toEqual({ added: 3, removed: 0 });
 		expect(stats.get(edited)).toEqual({ added: 1, removed: 2 });
 		expect(stats.has(empty)).toBe(false);
+	});
+});
+
+describe('gitSince', () => {
+	test('gives git the day before, since git reads a date as that day at the current time of day', () => {
+		expect(gitSince('2026-09-01')).toEqual(['--since=2026-08-31']);
+		expect(gitSince('2026-01-01')).toEqual(['--since=2025-12-31']);
+		expect(gitSince('2026-03-30')).toEqual(['--since=2026-03-29']);
+	});
+
+	test('passes no --since for all history, which git can read as a moment before the epoch', () => {
+		expect(gitSince('1970-01-01')).toEqual([]);
 	});
 });
 

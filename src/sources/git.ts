@@ -5,7 +5,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import type { Activity, LineStats } from '../../types/activity';
 import type { Days } from '../../types/days';
 import { emptyActivity, issueRefs } from '../activity';
-import { day, keyOfTimestamp } from '../days';
+import { day, dayKey, keyOfTimestamp } from '../days';
 
 // Trailers and footers that agents add to the commits they author.
 const AI_MARKERS =
@@ -142,25 +142,43 @@ export async function loadGit(
 }
 
 /**
+ * The `--since` to hand git for a `since` day key. Git reads `--since=2026-09-01` as that day at
+ * the current time of day, so commits made earlier that day would be lost; it gets the day
+ * before, and the callers cut at `since` themselves. Near 1970 that would read as a moment before
+ * the epoch (in timezones east of UTC, after local midnight), which git answers with no commits
+ * at all, so all-history scans pass no `--since`.
+ *
+ * @returns `[--since=<day before>]`, or nothing for a day in January 1970.
+ * Called by: logArgs, tests.
+ * Calls: dayKey.
+ */
+export function gitSince(since: string): string[] {
+	if (since < '1970-02-01') return [];
+	const [year = 1970, month = 1, date = 1] = since.split('-').map(Number);
+	return [`--since=${dayKey(new Date(year, month - 1, date - 1))}`];
+}
+
+/**
  * The `git log` arguments every scan shares: all branches, remotes and tags but not refs/stash
- * (stash entries are commits too), from `since`, by `authors`, printed as `format`.
+ * (stash entries are commits too), from about `since` (gitSince), by `authors`, printed as `format`.
  *
  * @returns the arguments after `git -C <repo>`.
  * Called by: loadGit, lineStats.
- * Calls: nothing.
+ * Calls: gitSince.
  */
 const logArgs = (since: string, authors: string[], format: string): string[] => [
 	'log',
 	'--branches',
 	'--remotes',
 	'--tags',
-	`--since=${since}`,
+	...gitSince(since),
 	...authors.map((author) => `--author=${author}`),
 	`--format=${format}`
 ];
 
 /**
- * Lines added and removed per commit in `repos` from `since`, read with `--shortstat`. It's a
+ * Lines added and removed per commit in `repos` from about `since` (gitSince; callers look up the
+ * commits they need by hash), read with `--shortstat`. It's a
  * separate pass because diffing makes `git log` about ten times slower, so only the Markdown
  * report pays for it, and only for its window. Merges and empty commits change no lines and get
  * no entry.
