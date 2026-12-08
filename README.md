@@ -80,7 +80,7 @@ The report links what the other exports only count:
 - **Gone folders.** Transcripts keep the folder a session ran in, even after it's moved or deleted. Those show as "no longer on disk", with their sessions, branches and models, but no commits, since there's no repo left to read.
 - **Issues** are GitHub-style references in commit messages: `#12`, `GH-12`, `owner/repo#12` or an issue URL.
 
-The report counts and links what's on this machine; it doesn't estimate time or effort. Line counts need one more `git log --shortstat` pass over the window's repos, which the other outputs skip because it makes git about ten times slower (around a second on a machine with 77 repos). The report names folders, branches and commit subjects, so read it before you share it.
+The report counts and links what's on this machine; it doesn't estimate time or effort. Line counts need one more `git log --shortstat` pass over the window's repos, which the other outputs skip because it makes git about ten times slower (around a second on a machine with 77 repos). The report names folders, branches and commit subjects, so read it before you share it. How the report is assembled, with diagrams: [docs/REPORT.md](docs/REPORT.md).
 
 SVGs follow the viewer's `prefers-color-scheme`. Each metric has its own colour: lime (prompts), blue (sessions), violet (tokens), mint (commits), rose (AI-assisted commits). Light ramps run from pastel tag fills to saturated tag text; dark ramps go from dim tints to neon on a near-black card. Colours live in `PALETTES` / `THEME` in `src/grid.ts`.
 
