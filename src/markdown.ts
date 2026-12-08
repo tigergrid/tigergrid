@@ -2,9 +2,11 @@ import { relative } from 'node:path';
 import type { Commit } from '../types/activity';
 import type { Day, Days, Tool } from '../types/days';
 import type { Project, ProjectRow, Report, ReportMeta, SessionRow } from '../types/report';
+import type { Params } from '../types/rules';
 import { dayKey, dayKeysBetween } from './days';
 import { fmt } from './grid';
-import { GRACE_MINUTES } from './projects';
+import { DEFAULT_PARAMS, PARAMS, paramNames } from './rules/params';
+import { renderStatement, RULES } from './rules/registry';
 
 // The `--md` report: plain GitHub-flavoured Markdown (headings, tables, emphasis), so any
 // converter turns it into HTML or PDF. Totals come from the same per-day counts as the graph,
@@ -411,8 +413,16 @@ function sessionTime(row: SessionRow): string {
 const mainModel = (row: SessionRow): string | undefined =>
 	[...row.models].sort((left, right) => right[1] - left[1])[0]?.[0];
 
-/** A short session id, as the session and commit tables share it. Called by: sessionTable, commitTable. Calls: code. */
-const shortId = (row: SessionRow): string => code(row.session.id.slice(0, 8));
+/**
+ * A short session id, as the session and commit tables share it: its first `length` characters.
+ *
+ * Implements rule: session.short-id
+ *
+ * @returns the id in backticks.
+ * Called by: sessionTable, commitTable.
+ * Calls: code.
+ */
+const shortId = (row: SessionRow, length: number): string => code(row.session.id.slice(0, length));
 
 /**
  * A project's busiest sessions.
@@ -421,7 +431,7 @@ const shortId = (row: SessionRow): string => code(row.session.id.slice(0, 8));
  * Called by: projectSection.
  * Calls: table, shortId, sessionTime, mainModel, code, count, fmt.
  */
-function sessionTable(project: Project, withGit: boolean): string {
+function sessionTable(project: Project, withGit: boolean, idLength: number): string {
 	const headers = ['Session', 'Date', 'Time', 'Tool', 'Model', 'Prompts', 'Tokens', 'Branch'];
 	if (withGit) headers.push('Commits');
 	const rows = project.sessions.slice(0, SESSION_ROWS).map((row) => {
@@ -429,7 +439,7 @@ function sessionTable(project: Project, withGit: boolean): string {
 		const branches = [...row.session.branches];
 		const branch = branches.slice(0, 2).map(code).join(', ') + (branches.length > 2 ? ', …' : '');
 		const cells = [
-			shortId(row),
+			shortId(row, idLength),
 			dayKey(new Date(row.session.first)),
 			sessionTime(row),
 			TOOL_NAME[row.session.tool],
@@ -455,7 +465,7 @@ function sessionTable(project: Project, withGit: boolean): string {
  * Called by: projectSection.
  * Calls: table, shortId, code, cell.
  */
-function commitTable(project: Project): string {
+function commitTable(project: Project, idLength: number): string {
 	const listed = project.sessions.slice(0, SESSION_ROWS);
 	const commits = listed
 		.flatMap((row) => row.commits.map((commit): [SessionRow, Commit] => [row, commit]))
@@ -464,7 +474,7 @@ function commitTable(project: Project): string {
 	const rows = commits
 		.slice(0, COMMIT_ROWS)
 		.map(([row, commit]) => [
-			shortId(row),
+			shortId(row, idLength),
 			cell(relative(project.path, commit.repo) || project.name),
 			code(commit.hash.slice(0, 7)),
 			cell(clip(commit.subject, 72)),
@@ -527,8 +537,9 @@ function projectSection(project: Project, meta: ReportMeta): string {
 	if (issueGroups.length) notes.push(`**Issues referenced**: ${issueGroups.join(' · ')}`);
 	if (notes.length) parts.push('', notes.join('  \n'));
 
-	if (project.sessions.length) parts.push('', sessionTable(project, meta.withGit));
-	const commits = meta.withGit ? commitTable(project) : '';
+	const { shortIdLength } = meta.params ?? DEFAULT_PARAMS;
+	if (project.sessions.length) parts.push('', sessionTable(project, meta.withGit, shortIdLength));
+	const commits = meta.withGit ? commitTable(project, shortIdLength) : '';
 	if (commits) parts.push('', commits);
 	return parts.join('\n');
 }
@@ -560,22 +571,38 @@ function modelSection(report: Report): string {
 }
 
 /**
- * The rules behind the report's numbers and links, so a reader can check each one.
+ * The parameters line under the rules: each value in force with its unit, and for one the settings
+ * file changed, its default.
+ *
+ * @returns e.g. `gapMinutes` 45 minutes (default 30) · `graceMinutes` 30 minutes.
+ * Called by: rules.
+ * Calls: paramNames.
+ */
+function paramsLine(params: Params): string {
+	return paramNames()
+		.map((name) => {
+			const spec = PARAMS[name];
+			const changed = params[name] === spec.value ? '' : ` (settings file; default ${spec.value})`;
+			return `\`${name}\` ${params[name]} ${spec.unit}${changed}`;
+		})
+		.join(' · ');
+}
+
+/**
+ * The rules behind the report's numbers and links, so a reader can check each one: rendered from
+ * the registry (src/rules/registry.ts) with the parameter values the report was made with.
  *
  * @returns the section's Markdown.
  * Called by: markdownReport.
- * Calls: nothing.
+ * Calls: renderStatement, paramsLine.
  */
-const rules = (): string =>
+const rules = (params: Params): string =>
 	[
 		'## How this report links things',
 		'',
-		'- **Session → project**: the folder the session ran in, taken up to the innermost repo that holds it. A folder that isn’t in a repo but holds repos, and that a session ran in, is a project with those repos in it. The home directory and the directories the git scan starts from never group repos.',
-		`- **Commit → session**: the commit’s author time falls while the session was active, or up to ${GRACE_MINUTES} minutes after, and the session ran in the commit’s repo or in a folder that holds it. A session is active from one record to the next unless ${GRACE_MINUTES} minutes pass without one, so a session resumed days later doesn’t claim the commits in between. Of several such sessions, the one in the deepest folder wins, then the one that started last.`,
-		'- **AI co-authored**: the message has an agent’s `Co-authored-by` trailer or a “Generated with” footer.',
-		'- **Issue**: `#12`, `GH-12`, `owner/repo#12` or a GitHub issue URL in the commit message.',
-		'- **Fresh tokens**: uncached input + cache writes + output; cache reads aren’t counted.',
-		'- **Session ids** are shortened to 8 characters; the session and commit tables share them.',
+		...RULES.map((rule) => `- **${rule.title}**: ${renderStatement(rule, params)}`),
+		'',
+		`Parameters: ${paramsLine(params)}.`,
 		'',
 		'The report counts and links what’s recorded on this machine. It doesn’t estimate time or effort.'
 	].join('\n');
@@ -600,7 +627,7 @@ export function markdownReport(days: Days, report: Report, meta: ReportMeta): st
 	sections.push(...detailed.map((project) => projectSection(project, meta)));
 	const left = report.projects.length - detailed.length;
 	if (left > 0) sections.push(`The other ${left} projects are only in the table above.`);
-	sections.push(modelSection(report), rules());
+	sections.push(modelSection(report), rules(meta.params ?? DEFAULT_PARAMS));
 	return (
 		sections
 			.filter(Boolean)

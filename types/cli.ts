@@ -1,6 +1,7 @@
 import type { Activity } from './activity';
 import type { Days, Tool } from './days';
 import type { Grid, Metric, Summary } from './grid';
+import type { Params } from './rules';
 
 /** One row of `tigergrid --json`: a Day with Sets and Maps flattened to plain values. */
 export interface JsonDay {
@@ -25,6 +26,8 @@ export interface LoadOptions {
 	gitRoots: string[];
 	/** `--author` patterns (or the config file's `authors`); undefined means `git config user.email`. */
 	authors?: string[];
+	/** The rule parameters in force (defaults plus the config file's `rules.params`); undefined means the defaults. */
+	params?: Params;
 }
 
 /** Everything loaded from the sources for one window, and what it took. */

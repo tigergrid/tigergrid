@@ -6,11 +6,13 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Config } from '../types/config';
+import type { Params, RulesConfig } from '../types/rules';
 import { asObject } from './json';
+import { PARAMS, paramNames } from './rules/params';
 
 const LIST_KEYS = ['gitRoots', 'authors'] as const;
 const DIR_KEYS = ['claudeDir', 'codexDir'] as const;
-const KEYS: readonly string[] = [...LIST_KEYS, ...DIR_KEYS];
+const KEYS: readonly string[] = [...LIST_KEYS, ...DIR_KEYS, 'rules'];
 
 /**
  * Where the settings file lives when `--config` isn't given: `$XDG_CONFIG_HOME/tigergrid/config.json`,
@@ -72,14 +74,52 @@ function readList(value: unknown, key: string, fail: (problem: string) => never)
 }
 
 /**
+ * Check the `rules` setting: an object whose only key is `params`, an object of known parameter
+ * names (src/rules/params.ts) to integers no smaller than each one's minimum.
+ *
+ * @returns the rule settings.
+ * Called by: loadConfig.
+ * Calls: asObject, paramNames; throws with the key and the offending value.
+ */
+function readRules(value: unknown, fail: (problem: string) => never): RulesConfig {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		fail(`"rules" must be an object, like {"params": {"gapMinutes": 45}}, got ${JSON.stringify(value)}`);
+	}
+	const fields = asObject(value);
+	const extra = Object.keys(fields).filter((key) => key !== 'params');
+	if (extra.length) fail(`unknown key "rules.${extra[0]}"; known keys: rules.params`);
+	if (fields.params === undefined) return {};
+	if (typeof fields.params !== 'object' || fields.params === null || Array.isArray(fields.params)) {
+		fail(`"rules.params" must be an object of parameter values, got ${JSON.stringify(fields.params)}`);
+	}
+	const given = asObject(fields.params);
+	const names: readonly string[] = paramNames();
+	const params: Partial<Params> = {};
+	for (const name of paramNames()) {
+		const raw = given[name];
+		if (raw === undefined) continue;
+		const { min, unit } = PARAMS[name];
+		if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < min) {
+			fail(`"rules.params.${name}" must be a whole number of ${unit}, at least ${min}, got ${JSON.stringify(raw)}`);
+		}
+		params[name] = raw;
+	}
+	const unknown = Object.keys(given).filter((key) => !names.includes(key));
+	if (unknown.length) {
+		fail(`unknown parameter "rules.params.${unknown[0]}"; known parameters: ${names.join(', ')}`);
+	}
+	return { params };
+}
+
+/**
  * Read and check the settings file at `path`. A missing file is fine unless `required`
  * (the path came from `--config`). Path settings come back absolute: `~` expanded, relative
  * paths resolved against the file's directory. `claudeDir` and `codexDir` take one path or a
- * list of them and always come back as a list.
+ * list of them and always come back as a list. `rules.params` overrides rule parameters.
  *
  * @returns the settings the file sets; `{}` for an absent optional file.
  * Called by: cli (main), tests.
- * Calls: readFileSync, JSON.parse, asObject, readList, expandPath; throws an Error naming the file.
+ * Calls: readFileSync, JSON.parse, asObject, readList, readRules, expandPath; throws an Error naming the file.
  */
 export function loadConfig(path: string, required: boolean): Config {
 	// Annotated so the compiler knows code after a fail() call is unreachable.
@@ -129,5 +169,6 @@ export function loadConfig(path: string, required: boolean): Config {
 		const dirs = typeof value === 'string' ? [value] : readList(value, key, fail);
 		config[key] = dirs.map((dir) => expandPath(dir, base));
 	}
+	if (fields.rules !== undefined) config.rules = readRules(fields.rules, fail);
 	return config;
 }

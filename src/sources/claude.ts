@@ -16,6 +16,8 @@ export const CLAUDE_PROJECTS = join(homedir(), '.claude', 'projects');
  * a tool result, a slash-command echo (`<command-name>…`), a task notification, or an
  * injected meta/sidechain (sub-agent) message.
  *
+ * Implements rule: prompt.human
+ *
  * @returns true for genuine human prompts.
  * Called by: loadClaude, tests.
  * Calls: asObject, asString, asArray.
@@ -41,6 +43,8 @@ export function isHumanPrompt(raw: unknown): boolean {
  * Each session is also recorded whole in `activity` (folder, branches, first and last record,
  * per-day prompts and tokens per model); sub-agent files carry their parent's session id, so
  * they fold into it.
+ *
+ * Implements rule: session.identity, tokens.fresh
  *
  * @returns the number of transcript files scanned, copies not counted (0 if no folder exists);
  * mutates `days` and `activity`.

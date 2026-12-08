@@ -1,5 +1,6 @@
 import type { Activity, Session, SessionDay } from '../types/activity';
 import type { Tool } from '../types/days';
+import { ISSUE_PATTERNS } from './rules/dictionaries';
 
 // The session and commit records behind the Markdown report. The loaders fill them in the same
 // pass that counts the per-day totals, so both come from the same records.
@@ -16,6 +17,8 @@ export const emptyActivity = (): Activity => ({ sessions: new Map(), commits: []
 /**
  * Get a session, creating it on first touch, stretch its first/last times to `timestamp` and
  * note the record's time.
+ *
+ * Implements rule: session.identity
  *
  * @returns the mutable session stored in `activity` under `<tool>:<id>`.
  * Called by: loadClaude, loadCodex.
@@ -64,14 +67,11 @@ export function addTokens(entry: SessionDay, tokens: number, model: string | und
 	if (model && !model.startsWith('<')) entry.models.set(model, (entry.models.get(model) ?? 0) + tokens);
 }
 
-// GitHub-style references, as TigerGrid hq's matching reads them: owner/repo#12, #12, GH-12 and issue URLs.
-const ISSUE_URL = /github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/g;
-const CROSS_REPO = /(?<![\w/.-])([\w.-]+\/[\w.-]+)#(\d+)\b/g;
-const BARE = /(?<![\w/])(?:#|GH-)(\d+)\b/gi;
-
 /**
  * The issue references in a commit message, in order, without repeats: `owner/repo#12` for a
  * qualified one (an issue URL included), `#12` for a bare `#12` or `GH-12`.
+ *
+ * Implements rule: commit.issue
  *
  * @returns the references as text; none when the message has no reference.
  * Called by: loadGit, tests.
@@ -79,11 +79,12 @@ const BARE = /(?<![\w/])(?:#|GH-)(\d+)\b/gi;
  */
 export function issueRefs(message: string): string[] {
 	const refs = new Set<string>();
-	for (const match of message.matchAll(ISSUE_URL)) refs.add(`${match[1]}#${Number(match[2])}`);
+	const { url, crossRepo, bare } = ISSUE_PATTERNS;
+	for (const match of message.matchAll(url)) refs.add(`${match[1]}#${Number(match[2])}`);
 	// Drop the URLs first, so their `owner/repo/issues/12` doesn't also read as a bare reference.
-	const rest = message.replace(ISSUE_URL, ' ');
-	for (const match of rest.matchAll(CROSS_REPO)) refs.add(`${match[1]}#${Number(match[2])}`);
-	for (const match of rest.replace(CROSS_REPO, ' ').matchAll(BARE)) {
+	const rest = message.replace(url, ' ');
+	for (const match of rest.matchAll(crossRepo)) refs.add(`${match[1]}#${Number(match[2])}`);
+	for (const match of rest.replace(crossRepo, ' ').matchAll(bare)) {
 		if (Number(match[1]) > 0) refs.add(`#${Number(match[1])}`);
 	}
 	return [...refs];

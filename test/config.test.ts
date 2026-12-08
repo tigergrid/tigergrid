@@ -87,7 +87,7 @@ describe('loadConfig', () => {
 
 	test('rejects unknown keys, so a typo is never silently ignored', () => {
 		expect(problem('{"gitroots": ["~"]}')).toBe(
-			'unknown key "gitroots"; known keys: gitRoots, authors, claudeDir, codexDir'
+			'unknown key "gitroots"; known keys: gitRoots, authors, claudeDir, codexDir, rules'
 		);
 	});
 
@@ -103,5 +103,26 @@ describe('loadConfig', () => {
 		expect(problem('{"claudeDir": 3}')).toBe('"claudeDir" must be a list of strings, got 3');
 		expect(problem('{"claudeDir": []}')).toBe('"claudeDir" is an empty list; leave the key out to use the default');
 		expect(problem('{"codexDir": ["~", ""]}')).toBe('"codexDir"[1] must be a non-empty string, got ""');
+	});
+
+	test('reads rule parameters, leaving the rest to their defaults', () => {
+		const path = file('rules.json', JSON.stringify({ rules: { params: { gapMinutes: 45, graceMinutes: 0 } } }));
+		expect(loadConfig(path, true)).toEqual({ rules: { params: { gapMinutes: 45, graceMinutes: 0 } } });
+		expect(loadConfig(file('empty-rules.json', '{"rules": {}}'), true)).toEqual({ rules: {} });
+	});
+
+	test('rejects rule settings that are unknown, not whole numbers, or below the minimum', () => {
+		expect(problem('{"rules": []}')).toBe('"rules" must be an object, like {"params": {"gapMinutes": 45}}, got []');
+		expect(problem('{"rules": {"param": {}}}')).toBe('unknown key "rules.param"; known keys: rules.params');
+		expect(problem('{"rules": {"params": 3}}')).toBe('"rules.params" must be an object of parameter values, got 3');
+		expect(problem('{"rules": {"params": {"gapMinutes": 0}}}')).toBe(
+			'"rules.params.gapMinutes" must be a whole number of minutes, at least 1, got 0'
+		);
+		expect(problem('{"rules": {"params": {"repoScanDepth": 2.5}}}')).toBe(
+			'"rules.params.repoScanDepth" must be a whole number of folders, at least 1, got 2.5'
+		);
+		expect(problem('{"rules": {"params": {"gapminutes": 45}}}')).toBe(
+			'unknown parameter "rules.params.gapminutes"; known parameters: gapMinutes, graceMinutes, repoScanDepth, shortIdLength'
+		);
 	});
 });

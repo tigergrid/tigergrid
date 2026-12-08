@@ -71,12 +71,12 @@ date,claude_sessions,codex_sessions,claude_prompts,codex_prompts,claude_tokens,c
 3. **Month by month**: the CSV's numbers by month, with a bar per week of each month's prompts. Months before the first record are left out.
 4. **Projects**: an overview line each, then a section for each of the 12 busiest: its repos and folders, the models it used, the issues its commits name, its 10 busiest sessions and the commits made during them.
 5. **Models**: tokens per model over the window.
-6. **How this report links things**: the rules below, so a reader can check every number.
+6. **How this report links things**: every rule and the parameter values the report was made with, so a reader can check every number. The wording comes from one place, [`src/rules/registry.ts`](src/rules/registry.ts); the numbers from [`src/rules/params.ts`](src/rules/params.ts) or the config file's `rules.params`.
 
 The report links what the other exports only count:
 
 - **Session → project.** A session belongs to the folder it ran in, taken up to the innermost repo that holds it. A folder that isn't in a repo but holds repos, and that a session ran in (`~/develop/acme` with `api` and `web` in it), becomes one project with those repos in it. So does a repo with repos nested inside it. The home directory and the `--git-root` directories never group repos this way.
-- **Commit → session.** A commit belongs to a session when its author time falls while the session was active, or up to 30 minutes after, and the session ran in the commit's repo or in a folder above it. A session counts as active from one record to the next unless 30 minutes pass without one, so a session resumed a week later doesn't claim the commits in between. When several sessions fit, the one in the deepest folder wins.
+- **Commit → session.** A commit belongs to a session when its author time falls while the session was active, or up to 30 minutes after (`graceMinutes`), and the session ran in the commit's repo or in a folder above it. A session counts as active from one record to the next unless 30 minutes pass without one (`gapMinutes`), so a session resumed a week later doesn't claim the commits in between. When several sessions fit, the one in the deepest folder wins.
 - **Gone folders.** Transcripts keep the folder a session ran in, even after it's moved or deleted. Those show as "no longer on disk", with their sessions, branches and models, but no commits, since there's no repo left to read.
 - **Issues** are GitHub-style references in commit messages: `#12`, `GH-12`, `owner/repo#12` or an issue URL.
 
@@ -94,12 +94,15 @@ Settings you'd otherwise pass on every run go in `~/.config/tigergrid/config.jso
 | `authors`   | `-a, --author`     | your `git config user.email`                |
 | `claudeDir` | `--claude-dir`     | `["~/.claude/projects"]`                    |
 | `codexDir`  | `--codex-dir`      | `["~/.codex"]`                              |
+| `rules`     | –                  | the defaults in `src/rules/params.ts`       |
 
 Every key is optional. **A flag beats the file, and the file beats the default.** A repeatable flag replaces the file's whole list rather than adding to it: with `"gitRoots": ["~/develop", "~/work"]` in the file, `-r ~/oss` searches `~/oss` only.
 
 Paths may start with `~` for your home directory; a relative path is relative to the config file's directory. `authors` are `git log --author` patterns, so a commit counts if its author name or email matches any of them, which is how you count commits made under a work and a personal email. **Listing authors replaces your `git config user.email`; it doesn't add to it.** To count your global email as well, list it too. Leave the key out to count only your `git config user.email`. `-a` works the same way.
 
 **Transcripts in more than one place.** `claudeDir` and `codexDir` take a list, so you can count sessions kept on another partition too, such as another system's home: `"claudeDir": ["~/.claude/projects", "/mnt/data/home/you/.claude/projects"]`. A single path without the list still works. A transcript at the same path in two of the folders, a copy, counts once, from the first folder listed. A folder that doesn't exist, such as a partition that isn't mounted, is skipped.
+
+**Rule parameters.** `"rules": {"params": {"gapMinutes": 45}}` changes a number the report's rules use; the others keep their defaults. The parameters are `gapMinutes` (the longest quiet gap within one sitting, default 30), `graceMinutes` (how long after a sitting a commit still counts as made during it, 30), `repoScanDepth` (how many folders deep the repo search goes, 4) and `shortIdLength` (session id characters printed, 8). Each must be a whole number no smaller than its minimum, and the report prints the values it used.
 
 The file has to be valid JSON (no comments, no trailing commas). A missing default file is fine; anything else wrong with it, such as broken JSON, an unknown key, an empty list or a value of the wrong type, stops the run with an error naming the file and the key. So does a `--config` file that doesn't exist.
 

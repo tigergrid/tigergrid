@@ -73,7 +73,7 @@ describe.skipIf(process.env.TIGERGRID_TEST_LIB !== '1')('the npm package (dist/l
 		rmSync(consumer, { recursive: true, force: true });
 	});
 
-	test('exports the parsers only, and Node.js reads the fixtures exactly as the source does', async () => {
+	test('exports the parsers and the rules, and Node.js reads the fixtures exactly as the source does', async () => {
 		const options: LoadOptions = {
 			claudeDir: resolve('test/fixtures/claude'),
 			codexDir: resolve('test/fixtures/codex'),
@@ -92,10 +92,18 @@ describe.skipIf(process.env.TIGERGRID_TEST_LIB !== '1')('the npm package (dist/l
 		expect(fromNode.exports).toEqual([
 			'CLAUDE_PROJECTS',
 			'CODEX_HOME',
+			'DEFAULT_PARAMS',
+			'ISSUE_PATTERNS',
+			'LISTS',
+			'PARAMS',
+			'RULES',
+			'aiMarkers',
 			'loadClaude',
 			'loadCodex',
 			'loadGit',
-			'loadSources'
+			'loadSources',
+			'renderStatement',
+			'resolveParams'
 		]);
 		expect(fromNode.files).toEqual([fromSource.claudeFiles, fromSource.codexFiles, fromSource.repos]);
 		expect(fromNode.rows.length).toBeGreaterThan(0);

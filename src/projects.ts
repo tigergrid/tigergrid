@@ -10,15 +10,13 @@ import type {
 	ReportContext,
 	SessionRow
 } from '../types/report';
+import { DEFAULT_PARAMS } from './rules/params';
 
 // The report's semantic layer: sessions and commits from the window, grouped into projects and
-// linked to each other. Every rule here is one the report prints in "How this report links things".
+// linked to each other. The rules are worded in src/rules/registry.ts, which the report prints in
+// "How this report links things"; their numbers come from the parameters in force.
 
-/**
- * The longest quiet gap within one sitting of a session, and how long after a sitting a commit
- * still counts as made during it.
- */
-export const GRACE_MINUTES = 30;
+const MS_PER_MINUTE = 60_000;
 
 /**
  * Whether `path` is `dir` or somewhere below it.
@@ -86,17 +84,19 @@ function windowPart(session: SessionRow['session'], since: string, until: string
 
 /**
  * The stretches of time a session was active: its record times, split wherever no record came
- * for more than GRACE_MINUTES. A session resumed days later has one stretch per sitting.
+ * for more than `gapMinutes`. A session resumed days later has one stretch per sitting.
+ *
+ * Implements rule: commit.session
  *
  * @returns [start, end] pairs in epoch milliseconds, in order.
  * Called by: buildReport.
  * Calls: nothing.
  */
-export function activeSpans(times: number[]): [number, number][] {
+export function activeSpans(times: number[], gapMinutes = DEFAULT_PARAMS.gapMinutes): [number, number][] {
 	const spans: [number, number][] = [];
 	for (const time of [...times].sort((left, right) => left - right)) {
 		const last = spans.at(-1);
-		if (last && time - last[1] <= GRACE_MINUTES * 60_000) last[1] = time;
+		if (last && time - last[1] <= gapMinutes * MS_PER_MINUTE) last[1] = time;
 		else spans.push([time, time]);
 	}
 	return spans;
@@ -104,21 +104,24 @@ export function activeSpans(times: number[]): [number, number][] {
 
 /**
  * Group the window's sessions and commits into projects and link each commit to the session it
- * was made in. The rules:
+ * was made in, with the parameters in `context.params` (the defaults when omitted). The rules:
  * - A session belongs to the innermost repo that holds its folder, else to its folder.
  * - A folder that isn't in a repo but holds repos, and that a session ran in, is an umbrella.
  * - A repo or folder belongs to the project of the outermost umbrella or repo above it (or
  *   itself). The home directory and the git scan's roots, and anything above them, never group.
  * - A commit is linked to a session when its author time falls in one of the session's active
- *   stretches (activeSpans) or up to GRACE_MINUTES after one, and the session's folder is in the
+ *   stretches (activeSpans) or up to `graceMinutes` after one, and the session's folder is in the
  *   commit's repo or holds it. Of several such sessions, the one with the deepest folder wins,
  *   then the one that started last.
+ *
+ * Implements rule: session.project, commit.session
  *
  * @returns the projects busiest first, the models used, and the totals.
  * Called by: report.writeMarkdown, tests.
  * Calls: windowPart, activeSpans, inside, zeroCounts, sumCounts, relative, basename.
  */
 export function buildReport(activity: Activity, since: string, until: string, context: ReportContext): Report {
+	const { gapMinutes, graceMinutes } = context.params ?? DEFAULT_PARAMS;
 	// Innermost first, so the first match is the closest repo.
 	const repos = [...activity.repos].sort((left, right) => right.length - left.length);
 	const repoOf = (folder: string) => repos.find((repo) => inside(folder, repo));
@@ -184,7 +187,7 @@ export function buildReport(activity: Activity, since: string, until: string, co
 		const part = windowPart(session, since, until);
 		if (!part) continue;
 		sessions.push(part);
-		spans.set(part, activeSpans(session.times));
+		spans.set(part, activeSpans(session.times, gapMinutes));
 		const folder = session.folder ?? '';
 		const repo = folder ? repoOf(folder) : undefined;
 		const { project, row } = rowFor(repo ?? folder, Boolean(repo));
@@ -210,7 +213,7 @@ export function buildReport(activity: Activity, since: string, until: string, co
 			if (!folder) return false;
 			const related = inside(folder, commit.repo) || (inside(commit.repo, folder) && canGroup(folder));
 			const during = (spans.get(row) ?? []).some(
-				([start, end]) => time >= start && time <= end + GRACE_MINUTES * 60_000
+				([start, end]) => time >= start && time <= end + graceMinutes * MS_PER_MINUTE
 			);
 			return related && during;
 		});

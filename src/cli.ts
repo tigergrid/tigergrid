@@ -21,6 +21,7 @@ import {
 } from './report';
 import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } from './render/terminal';
 import { detectTheme, isTerminalTheme } from './render/theme';
+import { resolveParams } from './rules/params';
 import pkg from '../package.json';
 
 /** The window without `-w`: a year, in whole weeks. */
@@ -144,7 +145,7 @@ function printSummary(lines: SummaryLine[]) {
  *
  * @returns resolves when output is written or the TUI closes; exits early on `--help`, bad flags, `--json` or `--csv`.
  * Called by: module top level.
- * Calls: versionLine, die, readConfig, expandPath, isMetric, isToolFilter, isCellStyle, isTerminalTheme, cellWidth, barsWidth, detectTheme,
+ * Calls: versionLine, die, readConfig, expandPath, resolveParams, isMetric, isToolFilter, isCellStyle, isTerminalTheme, cellWidth, barsWidth, detectTheme,
  *        runTui (tui/app, loaded on demand), loadSources, jsonRows, csvText, buildView, sliceView, scopeOf, totalsLine, renderGrid,
  *        renderBars, summaryLines, printSummary, writeSvg, writeMarkdown.
  */
@@ -187,7 +188,8 @@ async function main() {
 		codexDir: args['codex-dir']?.map(fromFlag) ?? config.codexDir,
 		withGit,
 		gitRoots: args['git-root']?.map(fromFlag) ?? config.gitRoots ?? [homedir()],
-		authors: args.author ?? config.authors
+		authors: args.author ?? config.authors,
+		params: resolveParams(config.rules?.params)
 	};
 
 	if (args.interactive) {

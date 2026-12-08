@@ -54,6 +54,8 @@ async function rolloutFiles(root: string): Promise<string[]> {
  * Compute fresh tokens from a Codex usage block: input minus cached input, plus output.
  * Matches the Claude definition (cache reads excluded).
  *
+ * Implements rule: tokens.fresh
+ *
  * @returns a non-negative token count; 0 for a missing block.
  * Called by: loadCodex, tests.
  * Calls: asObject, asNumber.
@@ -75,6 +77,8 @@ export const fresh = (rawUsage: unknown): number => {
  * or, in older rollouts, from `token_count` events, skipping repeats of the same running total.
  * Each session is also recorded whole in `activity`, with the model of each turn; a sub-agent
  * thread's records go to the session that started it.
+ *
+ * Implements rule: session.identity, prompt.human, tokens.fresh
  *
  * @returns the number of rollout files scanned (imported ones included, copies not); mutates `days`
  * and `activity`.

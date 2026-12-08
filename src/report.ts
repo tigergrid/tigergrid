@@ -333,7 +333,8 @@ export async function writeMarkdown(
 	];
 	const lines = sources.withGit ? await lineStats(touched, since, activity.authors) : new Map<string, LineStats>();
 	const home = homedir();
-	const report = buildReport(activity, since, until, { home, exists: existsSync, lines });
+	const { params } = sources;
+	const report = buildReport(activity, since, until, { home, exists: existsSync, lines, params });
 	const text = markdownReport(loaded.days, report, {
 		generated: new Date(),
 		version,
@@ -346,7 +347,8 @@ export async function writeMarkdown(
 		codexDirs: dirList(sources.codexDir ?? CODEX_HOME),
 		gitRoots: sources.gitRoots,
 		authors: sources.authors,
-		image: { file: basename(svg), alt: `${totalsLine(view)}, ${since} – ${until}` }
+		image: { file: basename(svg), alt: `${totalsLine(view)}, ${since} – ${until}` },
+		params
 	});
 	await mkdir(dirname(path), { recursive: true });
 	await writeFile(path, text);

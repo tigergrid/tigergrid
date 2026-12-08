@@ -41,7 +41,9 @@ export async function loadSources(options: LoadOptions, since: string): Promise<
 		loadClaude(days, since, options.claudeDir, activity),
 		loadCodex(days, since, options.codexDir, activity),
 		options.withGit
-			? gitAuthors(options.authors).then((authors) => loadGit(days, since, options.gitRoots, authors, activity))
+			? gitAuthors(options.authors).then((authors) =>
+					loadGit(days, since, options.gitRoots, authors, activity, options.params?.repoScanDepth)
+				)
 			: Promise.resolve(0)
 	]);
 	// Set even without git: the report won't group projects under a directory the scan starts from.

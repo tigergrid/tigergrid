@@ -2,5 +2,6 @@
 	"gitRoots": ["~/develop", "~/work"],
 	"authors": ["you@example.com", "you@work.example.com"],
 	"claudeDir": ["~/.claude/projects", "/mnt/data/home/you/.claude/projects"],
-	"codexDir": ["~/.codex"]
+	"codexDir": ["~/.codex"],
+	"rules": { "params": { "gapMinutes": 30 } }
 }

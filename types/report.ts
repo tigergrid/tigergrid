@@ -1,5 +1,6 @@
 import type { Commit, LineStats, Session } from './activity';
 import type { Tool } from './days';
+import type { Params } from './rules';
 
 /** The numbers every line of the project tables shows. */
 export interface Counts {
@@ -85,6 +86,8 @@ export interface ReportContext {
 	exists: (path: string) => boolean;
 	/** Line counts per commit hash; commits without one count no lines. */
 	lines: Map<string, LineStats>;
+	/** The rule parameters in force; omitted means the defaults. */
+	params?: Params;
 }
 
 /** What the report's header says about the scan, besides the records themselves. */
@@ -105,4 +108,6 @@ export interface ReportMeta {
 	authors?: string[];
 	/** The graph's SVG, relative to the report, and its alt text; omitted for no image. */
 	image?: { file: string; alt: string };
+	/** The rule parameters in force; omitted means the defaults. */
+	params?: Params;
 }

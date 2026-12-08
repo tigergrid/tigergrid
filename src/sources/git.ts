@@ -6,12 +6,13 @@ import type { Activity, LineStats } from '../../types/activity';
 import type { Days } from '../../types/days';
 import { emptyActivity, issueRefs } from '../activity';
 import { day, dayKey, keyOfTimestamp } from '../days';
+import { aiMarkers, LISTS } from '../rules/dictionaries';
+import { DEFAULT_PARAMS } from '../rules/params';
 
-// Trailers and footers that agents add to the commits they author.
-const AI_MARKERS =
-	/co-authored-by:[^\n]*(claude|anthropic|codex|openai|copilot|cursor|gemini|aider|devin)|generated with \[?(claude code|codex|cursor)/i;
+// Trailers and footers that agents add to the commits they author (rule commit.ai).
+const AI_MARKERS = aiMarkers();
 
-const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', '.venv', 'Pods', 'DerivedData', 'target']);
+const SKIP = new Set(LISTS.skipDirs.items);
 
 /**
  * The checked-out submodules of `repo`, and theirs, at any depth: the paths listed in each
@@ -51,6 +52,8 @@ async function submodules(repo: string): Promise<string[]> {
  * are found too, within the same depth. Each repo's submodules are added at any depth, however
  * far below the walk's limit they sit. Skips dot-dirs and dependency/build folders, so scanning
  * a whole home directory stays fast.
+ *
+ * Implements rule: repo.scan
  *
  * @returns absolute paths of the repositories found, possibly with duplicates (a submodule within
  * the depth is reached both ways); unreadable directories yield none.
@@ -101,7 +104,9 @@ export function gitOutput(repo: string, args: string[]): Promise<string> {
  * stashes. Commits are filtered by `authors`, limited to `since`, and deduplicated by hash
  * because worktrees and clones share history: repos are read in path order, so history they
  * share always goes to the same one. Each commit is also recorded whole in `activity`, with the
- * repos, roots and authors of the scan.
+ * repos, roots and authors of the scan. Repos are searched `depth` folders deep (repoScanDepth).
+ *
+ * Implements rule: repo.scan, commit.ai, commit.issue
  *
  * @returns the number of repositories scanned; mutates `days` (commits, aiCommits) and `activity`.
  * Called by: cli, tests.
@@ -112,10 +117,11 @@ export async function loadGit(
 	since: string,
 	roots: string[],
 	authors: string[],
-	activity: Activity = emptyActivity()
+	activity: Activity = emptyActivity(),
+	depth = DEFAULT_PARAMS.repoScanDepth
 ): Promise<number> {
 	const seen = new Set<string>();
-	const found = await Promise.all(roots.filter((root) => existsSync(root)).map((root) => findRepos(root, 4)));
+	const found = await Promise.all(roots.filter((root) => existsSync(root)).map((root) => findRepos(root, depth)));
 	// The same repo can be reached twice: overlapping roots, or a submodule within the walk's depth.
 	const repos = [...new Set(found.flat())].sort();
 	activity.repos = repos;
