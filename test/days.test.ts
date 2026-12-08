@@ -1,4 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
 import type { Days } from '../types/days';
 import { bumpProject, day, dayKey, dayKeysBetween, keyOfTimestamp, projectName, readJsonl } from '../src/days';
 
@@ -75,6 +79,29 @@ describe('readJsonl', () => {
 		// The fixture has 13 lines; the 13th is cut off mid-write.
 		expect(records).toHaveLength(12);
 		expect(records.at(-1)).toMatchObject({ message: { content: [{ text: 'Shipped.' }] } });
+	});
+
+	describe('a zstd-compressed file', () => {
+		const scratch = mkdtempSync(join(tmpdir(), 'tigergrid-zst-'));
+		afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+		const plain = 'test/fixtures/claude/-Users-dev-acme-api/claude-api-1.jsonl';
+		const all = async (path: string) => {
+			const records: unknown[] = [];
+			for await (const record of readJsonl(path)) records.push(record);
+			return records;
+		};
+
+		test('reads like the plain file', async () => {
+			const compressed = join(scratch, 'claude-api-1.jsonl.zst');
+			writeFileSync(compressed, zstdCompressSync(readFileSync(plain)));
+			expect(await all(compressed)).toEqual(await all(plain));
+		});
+
+		test("yields nothing when it won't decompress", async () => {
+			const broken = join(scratch, 'broken.jsonl.zst');
+			writeFileSync(broken, zstdCompressSync(readFileSync(plain)).subarray(0, 20));
+			expect(await all(broken)).toEqual([]);
+		});
 	});
 });
 

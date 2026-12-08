@@ -33,6 +33,24 @@ async function importedThreadIds(home: string): Promise<Set<string>> {
 }
 
 /**
+ * The rollout files under `root`: plain `.jsonl` and the `.jsonl.zst` that Codex compresses older
+ * rollouts into. Plain files come first, so where a thread is kept both ways the plain one,
+ * which Codex may still be appending to, is the one read.
+ *
+ * @returns absolute or `root`-relative paths, plain files first.
+ * Called by: loadCodex.
+ * Calls: glob.
+ */
+async function rolloutFiles(root: string): Promise<string[]> {
+	const paths: string[] = [];
+	for await (const entry of glob('**/*.jsonl*', { cwd: root, withFileTypes: true })) {
+		if (!entry.isFile() || !/\.jsonl(\.zst)?$/.test(entry.name)) continue;
+		paths.push(join(entry.parentPath, entry.name));
+	}
+	return paths.sort((left, right) => Number(left.endsWith('.zst')) - Number(right.endsWith('.zst')));
+}
+
+/**
  * Compute fresh tokens from a Codex usage block: input minus cached input, plus output.
  * Matches the Claude definition (cache reads excluded).
  *
@@ -48,20 +66,21 @@ export const fresh = (rawUsage: unknown): number => {
 };
 
 /**
- * Aggregate every Codex rollout under `<home>/sessions` and `<home>/archived_sessions` (`home` is
- * one Codex home or several, default `~/.codex`) into `days`: prompts (`task_started` turns
- * outside sub-agent threads), per-project prompt counts, distinct session ids, and fresh tokens.
- * Imported threads are skipped, as are copies: a rollout at the same path in more than one home
- * is read from the first only. Tokens come from `token_usage_record` (newer rollouts, deduplicated by response
- * id) or, in older rollouts, from `token_count` events, skipping repeats of the same running total.
+ * Aggregate every Codex rollout under `<home>/sessions` and `<home>/archived_sessions`, plain or
+ * zstd-compressed (`home` is one Codex home or several, default `~/.codex`), into `days`: prompts
+ * (`task_started` turns outside sub-agent threads), per-project prompt counts, distinct session
+ * ids, and fresh tokens. Imported threads are skipped, as are copies: a rollout at the same path
+ * in more than one home is read from the first only, and one kept both plain and compressed is
+ * read plain. Tokens come from `token_usage_record` (newer rollouts, deduplicated by response id)
+ * or, in older rollouts, from `token_count` events, skipping repeats of the same running total.
  * Each session is also recorded whole in `activity`, with the model of each turn; a sub-agent
  * thread's records go to the session that started it.
  *
  * @returns the number of rollout files scanned (imported ones included, copies not); mutates `days`
  * and `activity`.
  * Called by: cli, tests.
- * Calls: dirList, importedThreadIds, isCopy, readJsonl, keyOfTimestamp, day, bumpProject, fresh, touchSession, sessionDay, addTokens,
- *        asObject, asString, asNumber.
+ * Calls: dirList, importedThreadIds, rolloutFiles, isCopy, readJsonl, keyOfTimestamp, day, bumpProject, fresh,
+ *        touchSession, sessionDay, addTokens, asObject, asString, asNumber.
  */
 export async function loadCodex(
 	days: Days,
@@ -79,10 +98,9 @@ export async function loadCodex(
 	let files = 0;
 	for (const { codexHome, root } of roots) {
 		if (!existsSync(root)) continue;
-		for await (const entry of glob('**/*.jsonl', { cwd: root, withFileTypes: true })) {
-			if (!entry.isFile()) continue;
-			const path = join(entry.parentPath, entry.name);
-			if (isCopy(seenFiles, codexHome, path)) continue;
+		for (const path of await rolloutFiles(root)) {
+			// A thread kept both plain and compressed is one rollout: read the plain file only.
+			if (isCopy(seenFiles, codexHome, path.replace(/\.zst$/, ''))) continue;
 			files++;
 			const records: Record<string, unknown>[] = [];
 			for await (const raw of readJsonl(path)) records.push(asObject(raw));

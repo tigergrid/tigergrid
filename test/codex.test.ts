@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { zstdCompressSync } from 'node:zlib';
 import type { Days } from '../types/days';
 import { fresh, loadCodex } from '../src/sources/codex';
 
@@ -106,5 +107,43 @@ describe('loadCodex over several homes', () => {
 		await loadCodex(added, SINCE, withLedger);
 		expect(await loadCodex(both, SINCE, [other, HOME])).toBe(7);
 		expect(prompts(both)).toBe(prompts(alone) + prompts(added));
+	});
+});
+
+describe('loadCodex on compressed rollouts', () => {
+	const scratch = mkdtempSync(join(tmpdir(), 'tigergrid-codex-zst-'));
+	afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+	/**
+	 * Copy the fixture home to `name` with every rollout also written as `.jsonl.zst`. With
+	 * `keepPlain`, the plain file stays and the compressed one is a stale copy: its first line only.
+	 */
+	function compressedHome(name: string, keepPlain: boolean): string {
+		const home = join(scratch, name);
+		cpSync(HOME, home, { recursive: true });
+		const rollouts = readdirSync(home, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.jsonl'));
+		for (const rollout of rollouts) {
+			const path = join(home, rollout);
+			const text = readFileSync(path, 'utf8');
+			writeFileSync(`${path}.zst`, zstdCompressSync(keepPlain ? `${text.split('\n')[0]}\n` : text));
+			if (!keepPlain) rmSync(path);
+		}
+		return home;
+	}
+
+	test('reads .jsonl.zst rollouts like plain ones', async () => {
+		const plain: Days = new Map();
+		const compressed: Days = new Map();
+		await loadCodex(plain, SINCE, HOME);
+		expect(await loadCodex(compressed, SINCE, compressedHome('only-zst', false))).toBe(4);
+		expect(compressed).toEqual(plain);
+	});
+
+	test('reads a rollout kept both plain and compressed once, from the plain file', async () => {
+		const plain: Days = new Map();
+		const both: Days = new Map();
+		await loadCodex(plain, SINCE, HOME);
+		expect(await loadCodex(both, SINCE, compressedHome('both', true))).toBe(4);
+		expect(both).toEqual(plain);
 	});
 });

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { zstdDecompressSync } from 'node:zlib';
 import type { Day, Days } from '../types/days';
 
 /**
@@ -94,16 +95,34 @@ export function bumpProject(aggregate: Day, cwd: string | undefined) {
 }
 
 /**
- * Read a JSONL transcript in one go and parse it line by line. Malformed lines are skipped,
- * since the newest session file may still be mid-write. Records come out as `unknown`:
- * transcripts are outside data, narrowed by the caller (docs/CONVENTIONS.md §1.3).
+ * A transcript's text, decompressing a `.zst` file (Codex compresses older rollouts).
+ *
+ * @returns the text; empty for a compressed file that won't decompress.
+ * Called by: readJsonl.
+ * Calls: readFile, zstdDecompressSync.
+ */
+async function readText(path: string): Promise<string> {
+	if (!path.endsWith('.zst')) return readFile(path, 'utf8');
+	try {
+		return zstdDecompressSync(await readFile(path)).toString('utf8');
+	} catch {
+		// Truncated or still being written by Codex: no records, like an empty file.
+		return '';
+	}
+}
+
+/**
+ * Read a JSONL transcript in one go, plain or zstd-compressed (readText), and parse it line by
+ * line. Malformed lines are skipped, since the newest session file may still be mid-write.
+ * Records come out as `unknown`: transcripts are outside data, narrowed by the caller
+ * (docs/CONVENTIONS.md §1.3).
  *
  * @returns an async generator of parsed records, in file order.
  * Called by: loadClaude, loadCodex.
- * Calls: readFile, JSON.parse.
+ * Calls: readText, JSON.parse.
  */
 export async function* readJsonl(path: string): AsyncGenerator<unknown> {
-	const text = await readFile(path, 'utf8');
+	const text = await readText(path);
 	for (const line of text.split('\n')) {
 		if (!line) continue;
 		let record: unknown;
