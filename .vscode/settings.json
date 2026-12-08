@@ -1,0 +1,114 @@
+{
+	"editor.tokenColorCustomizations": {
+		"textMateRules": [
+			{
+				"name": "Comment",
+				"scope": [
+					"comment",
+					"comment.block",
+					"comment.block.documentation",
+					"comment.line",
+					"comment.line.double-slash",
+					"punctuation.definition.comment"
+				],
+				"settings": {
+					"fontStyle": "italic"
+				}
+			}
+		]
+	},
+	"files.associations": {
+		"*.css": "tailwindcss"
+	},
+	// Format with `bun fmt` (reads .prettierrc), the same formatter as `bun run format` and CI.
+	// bun fmt has no language server; jkillian.custom-local-formatters pipes the buffer through it.
+	"customLocalFormatters.formatters": [
+		{
+			"command": "bun fmt --stdin-filepath ${file}",
+			"languages": ["javascript", "typescript", "svelte", "json", "jsonc", "css", "tailwindcss", "html", "yaml"]
+		}
+	],
+	"[javascript][typescript][svelte][json][jsonc][css][tailwindcss][html][yaml]": {
+		"editor.defaultFormatter": "jkillian.custom-local-formatters"
+	},
+	"todo-tree.general.rootFolder": "",
+	"todo-tree.highlights.enabled": true,
+	"todo-tree.general.schemes": ["file", "ssh", "untitled", "vscode-notebook-cell"],
+	"todo-tree.general.showActivityBarBadge": true,
+	"todo-tree.general.statusBar": "total",
+	"todo-tree.general.tags": [
+		"NOTE",
+		"TODO",
+		"FIXME",
+		"MARK",
+		"Q:",
+		"A:",
+		"[ ]",
+		// "[x]",
+		"[-]",
+		"[.]"
+	],
+	"todo-tree.highlights.defaultHighlight": {
+		"icon": "alert",
+		"type": "text",
+		"foreground": "#ffffff",
+		"background": "#ff0000",
+		"opacity": 100,
+		"iconColour": "#ff7711",
+		"borderRadius": "3px",
+		"fontStyle": "italic"
+	},
+	"todo-tree.highlights.customHighlight": {
+		"[.]": {
+			"foreground": "#1a1818",
+			"background": "#a5cdee"
+		},
+		"Q:": {
+			"foreground": "#f3ebeb",
+			"background": "#c03b3b"
+		},
+		"A:": {
+			"foreground": "#1a1818",
+			"background": "#48c448"
+		},
+		"NOTE": {
+			"foreground": "#333333",
+			"background": "#f1e0c0",
+			"iconColour": "#ddc393",
+			"icon": "file"
+		},
+		"TODO": {
+			"icon": "check",
+			// "type": "line",
+			"foreground": "#000000",
+			"background": "#fff700"
+		},
+		"FIXME": {
+			"foreground": "#ffffff",
+			"background": "#ff5858",
+			"iconColour": "#ffff00",
+			"gutterIcon": true
+		},
+		"MARK": {
+			"background": "#157EFB",
+			"iconColour": "#157EFB",
+			"icon": "tag"
+		},
+		"[ ]": {
+			"background": "#ff000080",
+			"iconColour": "#ff000080",
+			"icon": "square"
+		},
+		"[x]": {
+			"background": "#00ff0080",
+			"iconColour": "#00ff0080",
+			"icon": "square-fill"
+		},
+		"[-]": {
+			"background": "#c58526",
+			"iconColour": "#00ff0080",
+			"icon": "square-fill"
+		}
+	},
+	"todo-tree.regex.regex": "(//|#|<!--|;|/\\*|^|^\\s*(-|\\d+.))\\s*($TAGS)"
+}
