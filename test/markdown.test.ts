@@ -33,8 +33,8 @@ const META: ReportMeta = {
 	codexFiles: 2,
 	repos: 4,
 	withGit: true,
-	claudeDir: `${HOME}/.claude/projects`,
-	codexDir: `${HOME}/.codex`,
+	claudeDirs: [`${HOME}/.claude/projects`, '/mnt/data/.claude/projects'],
+	codexDirs: [`${HOME}/.codex`],
 	gitRoots: [HOME],
 	image: { file: 'my report.svg', alt: '12 prompts' }
 };
@@ -46,7 +46,7 @@ describe('header', () => {
 		expect(text).toStartWith('# TigerGrid report\n');
 		expect(text).toContain('**2026-09-01 – 2026-09-12** · 2 weeks · generated 2026-09-12 18:30 by tigergrid 9.9.9');
 		expect(text).toContain('![12 prompts](my%20report.svg)');
-		expect(text).toContain('| Claude Code | 3 transcripts in `~/.claude/projects`');
+		expect(text).toContain('| Claude Code | 3 transcripts in `~/.claude/projects`, `/mnt/data/.claude/projects`');
 		expect(text).toContain('4 repos under `~` · authors: `git config user.email`');
 	});
 

@@ -92,12 +92,14 @@ Settings you'd otherwise pass on every run go in `~/.config/tigergrid/config.jso
 | ----------- | ------------------ | ------------------------------------------- |
 | `gitRoots`  | `-r, --git-root`   | `["~"]`: your home directory, 4 levels deep |
 | `authors`   | `-a, --author`     | your `git config user.email`                |
-| `claudeDir` | `--claude-dir`     | `~/.claude/projects`                        |
-| `codexDir`  | `--codex-dir`      | `~/.codex`                                  |
+| `claudeDir` | `--claude-dir`     | `["~/.claude/projects"]`                    |
+| `codexDir`  | `--codex-dir`      | `["~/.codex"]`                              |
 
 Every key is optional. **A flag beats the file, and the file beats the default.** A repeatable flag replaces the file's whole list rather than adding to it: with `"gitRoots": ["~/develop", "~/work"]` in the file, `-r ~/oss` searches `~/oss` only.
 
 Paths may start with `~` for your home directory; a relative path is relative to the config file's directory. `authors` are `git log --author` patterns, so a commit counts if its author name or email matches any of them, which is how you count commits made under a work and a personal email. **Listing authors replaces your `git config user.email`; it doesn't add to it.** To count your global email as well, list it too. Leave the key out to count only your `git config user.email`. `-a` works the same way.
+
+**Transcripts in more than one place.** `claudeDir` and `codexDir` take a list, so you can count sessions kept on another partition too, such as another system's home: `"claudeDir": ["~/.claude/projects", "/mnt/data/home/you/.claude/projects"]`. A single path without the list still works. A transcript at the same path in two of the folders, a copy, counts once, from the first folder listed. A folder that doesn't exist, such as a partition that isn't mounted, is skipped.
 
 The file has to be valid JSON (no comments, no trailing commas). A missing default file is fine; anything else wrong with it, such as broken JSON, an unknown key, an empty list or a value of the wrong type, stops the run with an error naming the file and the key. So does a `--config` file that doesn't exist.
 
@@ -105,8 +107,8 @@ The file has to be valid JSON (no comments, no trailing commas). A missing defau
 
 | Source      | Location                                                                                   | Notes                                                                                                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Code | `~/.claude/projects/**/*.jsonl` (`--claude-dir`)                                           | Prompts = human user turns (no tool results, slash-command echoes, meta or sidechain messages). Usage is deduplicated by message id because one response spans several lines.                          |
-| Codex       | `~/.codex/sessions`, `~/.codex/archived_sessions` (`--codex-dir` sets the `~/.codex` part) | Prompts = `task_started` turns outside sub-agent threads. Threads listed in `external_agent_session_imports.json` are skipped: they are copies of Claude Code sessions, already counted at the source. |
+| Claude Code | `~/.claude/projects/**/*.jsonl` (`--claude-dir`, repeatable)                               | Prompts = human user turns (no tool results, slash-command echoes, meta or sidechain messages). Usage is deduplicated by message id because one response spans several lines.                          |
+| Codex       | `~/.codex/sessions`, `~/.codex/archived_sessions` (`--codex-dir` sets the `~/.codex` part, repeatable) | Prompts = `task_started` turns outside sub-agent threads. Threads listed in `external_agent_session_imports.json` are skipped: they are copies of Claude Code sessions, already counted at the source. |
 | git         | repos up to 4 levels under `--git-root` (default `~`), and their submodules at any depth | Filtered by `--author` (default `git config user.email`; given authors replace it), deduplicated by hash across worktrees. "AI-assisted" = an agent `Co-Authored-By` trailer or a `Generated with …` footer. |
 
 **Finding repos.** Every directory up to 4 levels under each git root is checked for a `.git`. Finding a repo doesn't stop the walk, so repos nested inside another repo (a polyrepo's checkouts, say) are found too, as long as they're within those 4 levels. Each repo's `.gitmodules` is then followed: every checked-out submodule counts, and so do its own submodules, however deep they sit. Submodules that were never checked out have no history locally and are skipped. Hidden directories and `node_modules`, `vendor`, `dist`, `build`, `.venv`, `Pods`, `DerivedData` and `target` are not walked into, though a submodule placed in one is still followed. A repo reached twice, through overlapping roots or as a submodule inside the 4 levels, counts once.

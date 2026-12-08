@@ -98,8 +98,8 @@ export interface ReportMeta {
 	codexFiles: number;
 	repos: number;
 	withGit: boolean;
-	claudeDir: string;
-	codexDir: string;
+	claudeDirs: string[];
+	codexDirs: string[];
 	gitRoots: string[];
 	/** The `--author` patterns given; undefined when the scan used `git config user.email`. */
 	authors?: string[];

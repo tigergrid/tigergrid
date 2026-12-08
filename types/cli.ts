@@ -15,10 +15,10 @@ export interface JsonDay {
 
 /** Where to read from; the CLI flags that pick sources. */
 export interface LoadOptions {
-	/** `--claude-dir`, resolved; undefined means `~/.claude/projects`. */
-	claudeDir?: string;
-	/** `--codex-dir`, resolved; undefined means `~/.codex`. */
-	codexDir?: string;
+	/** `--claude-dir` folders (or the config file's `claudeDir`), resolved; undefined means `~/.claude/projects`. */
+	claudeDir?: string | readonly string[];
+	/** `--codex-dir` Codex homes (or the config file's `codexDir`), resolved; undefined means `~/.codex`. */
+	codexDir?: string | readonly string[];
 	/** False with `--no-git`. */
 	withGit: boolean;
 	/** `--git-root` directories (or the config file's `gitRoots`), resolved. */

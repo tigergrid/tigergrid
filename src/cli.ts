@@ -37,8 +37,8 @@ Usage: tigergrid [options]
   -r, --git-root <dir>  where to look for git repos, repeatable      (default: ~)
   -a, --author <pat>    git author filter, repeatable                (default: git config user.email)
                         given authors replace the default: list your own email too to keep it
-      --claude-dir <d>  Claude Code projects dir                     (default: ~/.claude/projects)
-      --codex-dir <d>   Codex home dir                               (default: ~/.codex)
+      --claude-dir <d>  Claude Code projects dir, repeatable         (default: ~/.claude/projects)
+      --codex-dir <d>   Codex home dir, repeatable                   (default: ~/.codex)
       --config <file>   settings file                                (default: ~/.config/tigergrid/config.json)
       --no-git          skip the git scan
       --svg <file>      also write an embeddable SVG
@@ -67,8 +67,8 @@ const { values: args } = parseArgs({
 		weeks: { type: 'string', short: 'w' },
 		'git-root': { type: 'string', short: 'r', multiple: true },
 		author: { type: 'string', short: 'a', multiple: true },
-		'claude-dir': { type: 'string' },
-		'codex-dir': { type: 'string' },
+		'claude-dir': { type: 'string', multiple: true },
+		'codex-dir': { type: 'string', multiple: true },
 		config: { type: 'string' },
 		'no-git': { type: 'boolean', default: false },
 		svg: { type: 'string' },
@@ -183,8 +183,8 @@ async function main() {
 	const fromFlag = (path: string) => expandPath(path, process.cwd());
 	const withGit = !args['no-git'];
 	const sources: LoadOptions = {
-		claudeDir: args['claude-dir'] ? fromFlag(args['claude-dir']) : config.claudeDir,
-		codexDir: args['codex-dir'] ? fromFlag(args['codex-dir']) : config.codexDir,
+		claudeDir: args['claude-dir']?.map(fromFlag) ?? config.claudeDir,
+		codexDir: args['codex-dir']?.map(fromFlag) ?? config.codexDir,
 		withGit,
 		gitRoots: args['git-root']?.map(fromFlag) ?? config.gitRoots ?? [homedir()],
 		authors: args.author ?? config.authors

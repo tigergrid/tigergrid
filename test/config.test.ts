@@ -52,13 +52,18 @@ describe('loadConfig', () => {
 	test('reads every key, with paths made absolute relative to the file', () => {
 		const path = file(
 			'full.json',
-			JSON.stringify({ gitRoots: ['~/develop', 'repos'], authors: ['me@a.test'], claudeDir: 'c', codexDir: '/x' })
+			JSON.stringify({
+				gitRoots: ['~/develop', 'repos'],
+				authors: ['me@a.test'],
+				claudeDir: ['c', '~/mnt/.claude/projects'],
+				codexDir: '/x'
+			})
 		);
 		expect(loadConfig(path, true)).toEqual({
 			gitRoots: [join(homedir(), 'develop'), join(dir, 'repos')],
 			authors: ['me@a.test'],
-			claudeDir: join(dir, 'c'),
-			codexDir: '/x'
+			claudeDir: [join(dir, 'c'), join(homedir(), 'mnt', '.claude', 'projects')],
+			codexDir: ['/x']
 		});
 	});
 
@@ -93,8 +98,10 @@ describe('loadConfig', () => {
 		expect(problem('{"authors": [" "]}')).toBe('"authors"[0] must be a non-empty string, got " "');
 	});
 
-	test('rejects a directory setting that is not a non-empty string', () => {
-		expect(problem('{"claudeDir": ["~"]}')).toBe('"claudeDir" must be a non-empty string, got ["~"]');
-		expect(problem('{"codexDir": ""}')).toBe('"codexDir" must be a non-empty string, got ""');
+	test('rejects a directory setting that is neither a path nor a list of paths', () => {
+		expect(problem('{"codexDir": ""}')).toBe('"codexDir" must be a path or a list of paths, got ""');
+		expect(problem('{"claudeDir": 3}')).toBe('"claudeDir" must be a list of strings, got 3');
+		expect(problem('{"claudeDir": []}')).toBe('"claudeDir" is an empty list; leave the key out to use the default');
+		expect(problem('{"codexDir": ["~", ""]}')).toBe('"codexDir"[1] must be a non-empty string, got ""');
 	});
 });

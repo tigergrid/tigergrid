@@ -12,6 +12,7 @@ import { markdownReport } from './markdown';
 import { buildReport } from './projects';
 import { CLAUDE_PROJECTS } from './sources/claude';
 import { CODEX_HOME } from './sources/codex';
+import { dirList } from './sources/dirs';
 import { lineStats } from './sources/git';
 import { renderBarsSvg, renderSvg } from './render/svg';
 import { dim } from './render/terminal';
@@ -306,7 +307,7 @@ export async function writeSvg(file: string, view: View, filter: ToolFilter, cel
  *
  * @returns the absolute paths of the report and the SVG.
  * Called by: cli (main), tui (App).
- * Calls: writeSvg, lineStats, buildReport, markdownReport, totalsLine, mkdir, writeFile.
+ * Calls: writeSvg, lineStats, dirList, buildReport, markdownReport, totalsLine, mkdir, writeFile.
  */
 export async function writeMarkdown(
 	file: string,
@@ -341,8 +342,8 @@ export async function writeMarkdown(
 		codexFiles: loaded.codexFiles,
 		repos: loaded.repos,
 		withGit: sources.withGit,
-		claudeDir: sources.claudeDir ?? CLAUDE_PROJECTS,
-		codexDir: sources.codexDir ?? CODEX_HOME,
+		claudeDirs: dirList(sources.claudeDir ?? CLAUDE_PROJECTS),
+		codexDirs: dirList(sources.codexDir ?? CODEX_HOME),
 		gitRoots: sources.gitRoots,
 		authors: sources.authors,
 		image: { file: basename(svg), alt: `${totalsLine(view)}, ${since} – ${until}` }

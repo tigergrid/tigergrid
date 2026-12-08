@@ -1,4 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Days } from '../types/days';
 import { fresh, loadCodex } from '../src/sources/codex';
 
@@ -70,5 +73,38 @@ describe('loadCodex edge cases', () => {
 		const days: Days = new Map();
 		expect(await loadCodex(days, SINCE, 'test/fixtures/does-not-exist')).toBe(0);
 		expect(days.size).toBe(0);
+	});
+});
+
+describe('loadCodex over several homes', () => {
+	const scratch = mkdtempSync(join(tmpdir(), 'tigergrid-codex-'));
+	afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+	test('reads a copy of a home once, and skips a home that is missing', async () => {
+		const copy = join(scratch, 'copy');
+		cpSync(HOME, copy, { recursive: true });
+		const once: Days = new Map();
+		const twice: Days = new Map();
+		await loadCodex(once, SINCE, HOME);
+		expect(await loadCodex(twice, SINCE, [HOME, copy, join(scratch, 'not-mounted')])).toBe(4);
+		expect(twice).toEqual(once);
+	});
+
+	test("adds another home's own rollouts, skipping threads imported in any home", async () => {
+		// `other` holds the native sessions under another path, and none of the import ledger.
+		const other = join(scratch, 'other');
+		cpSync(join(HOME, 'sessions'), join(other, 'sessions', 'moved'), { recursive: true });
+		// The same rollouts with the ledger beside them: what `other` adds once HOME's ledger applies.
+		const withLedger = join(scratch, 'with-ledger');
+		cpSync(other, withLedger, { recursive: true });
+		cpSync(join(HOME, 'external_agent_session_imports.json'), join(withLedger, 'external_agent_session_imports.json'));
+		const prompts = (days: Days) => [...days.values()].reduce((sum, aggregate) => sum + aggregate.prompts.codex, 0);
+		const alone: Days = new Map();
+		const added: Days = new Map();
+		const both: Days = new Map();
+		await loadCodex(alone, SINCE, HOME);
+		await loadCodex(added, SINCE, withLedger);
+		expect(await loadCodex(both, SINCE, [other, HOME])).toBe(7);
+		expect(prompts(both)).toBe(prompts(alone) + prompts(added));
 	});
 });

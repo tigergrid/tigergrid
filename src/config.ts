@@ -74,7 +74,8 @@ function readList(value: unknown, key: string, fail: (problem: string) => never)
 /**
  * Read and check the settings file at `path`. A missing file is fine unless `required`
  * (the path came from `--config`). Path settings come back absolute: `~` expanded, relative
- * paths resolved against the file's directory.
+ * paths resolved against the file's directory. `claudeDir` and `codexDir` take one path or a
+ * list of them and always come back as a list.
  *
  * @returns the settings the file sets; `{}` for an absent optional file.
  * Called by: cli (main), tests.
@@ -121,10 +122,12 @@ export function loadConfig(path: string, required: boolean): Config {
 	for (const key of DIR_KEYS) {
 		const value = fields[key];
 		if (value === undefined) continue;
-		if (typeof value !== 'string' || value.trim() === '') {
-			fail(`"${key}" must be a non-empty string, got ${JSON.stringify(value)}`);
+		// One path is a one-item list: the key held a single path before it took several.
+		if (typeof value === 'string' && value.trim() === '') {
+			fail(`"${key}" must be a path or a list of paths, got ${JSON.stringify(value)}`);
 		}
-		config[key] = expandPath(value, base);
+		const dirs = typeof value === 'string' ? [value] : readList(value, key, fail);
+		config[key] = dirs.map((dir) => expandPath(dir, base));
 	}
 	return config;
 }

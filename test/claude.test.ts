@@ -1,4 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Days } from '../types/days';
 import { isHumanPrompt, loadClaude } from '../src/sources/claude';
 
@@ -86,5 +89,32 @@ describe('loadClaude edge cases', () => {
 		const days: Days = new Map();
 		await loadClaude(days, '2026-01-01', ROOT);
 		expect(days.get('2026-08-01')!.prompts.claude).toBe(1);
+	});
+});
+
+describe('loadClaude over several folders', () => {
+	const scratch = mkdtempSync(join(tmpdir(), 'tigergrid-claude-'));
+	afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+	const prompts = (days: Days) => [...days.values()].reduce((sum, aggregate) => sum + aggregate.prompts.claude, 0);
+
+	test('reads a copy of a folder once, and skips a folder that is missing', async () => {
+		const copy = join(scratch, 'copy');
+		cpSync(ROOT, copy, { recursive: true });
+		const once: Days = new Map();
+		const twice: Days = new Map();
+		await loadClaude(once, SINCE, ROOT);
+		expect(await loadClaude(twice, SINCE, [ROOT, copy, join(scratch, 'not-mounted')])).toBe(3);
+		expect(twice).toEqual(once);
+	});
+
+	test("adds the other folder's own transcripts", async () => {
+		const other = join(scratch, 'other');
+		mkdirSync(join(other, '-mnt-data-proj'), { recursive: true });
+		cpSync(join(ROOT, '-Users-dev-acme-api', 'claude-api-1.jsonl'), join(other, '-mnt-data-proj', 'moved.jsonl'));
+		const alone: Days = new Map();
+		const both: Days = new Map();
+		await loadClaude(alone, SINCE, ROOT);
+		expect(await loadClaude(both, SINCE, [ROOT, other])).toBe(4);
+		expect(prompts(both)).toBeGreaterThan(prompts(alone));
 	});
 });

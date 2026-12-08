@@ -7,6 +7,7 @@ import type { Days } from '../../types/days';
 import { addTokens, emptyActivity, sessionDay, touchSession } from '../activity';
 import { bumpProject, day, keyOfTimestamp, readJsonl } from '../days';
 import { asArray, asNumber, asObject, asString } from '../json';
+import { dirList, isCopy } from './dirs';
 
 export const CODEX_HOME = join(homedir(), '.codex');
 
@@ -47,34 +48,44 @@ export const fresh = (rawUsage: unknown): number => {
 };
 
 /**
- * Aggregate every Codex rollout under `<home>/sessions` and `<home>/archived_sessions` (home
- * defaults to `~/.codex`) into `days`: prompts (`task_started` turns outside sub-agent
- * threads), per-project prompt counts, distinct session ids, and fresh tokens. Imported threads
- * are skipped. Tokens come from `token_usage_record` (newer rollouts, deduplicated by response
+ * Aggregate every Codex rollout under `<home>/sessions` and `<home>/archived_sessions` (`home` is
+ * one Codex home or several, default `~/.codex`) into `days`: prompts (`task_started` turns
+ * outside sub-agent threads), per-project prompt counts, distinct session ids, and fresh tokens.
+ * Imported threads are skipped, as are copies: a rollout at the same path in more than one home
+ * is read from the first only. Tokens come from `token_usage_record` (newer rollouts, deduplicated by response
  * id) or, in older rollouts, from `token_count` events, skipping repeats of the same running total.
  * Each session is also recorded whole in `activity`, with the model of each turn; a sub-agent
  * thread's records go to the session that started it.
  *
- * @returns the number of rollout files scanned (imported ones included); mutates `days` and `activity`.
+ * @returns the number of rollout files scanned (imported ones included, copies not); mutates `days`
+ * and `activity`.
  * Called by: cli, tests.
- * Calls: importedThreadIds, readJsonl, keyOfTimestamp, day, bumpProject, fresh, touchSession, sessionDay, addTokens,
+ * Calls: dirList, importedThreadIds, isCopy, readJsonl, keyOfTimestamp, day, bumpProject, fresh, touchSession, sessionDay, addTokens,
  *        asObject, asString, asNumber.
  */
 export async function loadCodex(
 	days: Days,
 	since: string,
-	home = CODEX_HOME,
+	home: string | readonly string[] = CODEX_HOME,
 	activity: Activity = emptyActivity()
 ): Promise<number> {
-	const imported = await importedThreadIds(home);
+	const homes = dirList(home);
+	// A thread imported into any of the homes is a copy of a Claude Code session.
+	const imported = new Set((await Promise.all(homes.map(importedThreadIds))).flatMap((ids) => [...ids]));
+	const seenFiles = new Set<string>();
+	const roots = homes.flatMap((codexHome) =>
+		['sessions', 'archived_sessions'].map((dir) => ({ codexHome, root: join(codexHome, dir) }))
+	);
 	let files = 0;
-	for (const root of ['sessions', 'archived_sessions'].map((dir) => join(home, dir))) {
+	for (const { codexHome, root } of roots) {
 		if (!existsSync(root)) continue;
 		for await (const entry of glob('**/*.jsonl', { cwd: root, withFileTypes: true })) {
 			if (!entry.isFile()) continue;
+			const path = join(entry.parentPath, entry.name);
+			if (isCopy(seenFiles, codexHome, path)) continue;
 			files++;
 			const records: Record<string, unknown>[] = [];
-			for await (const raw of readJsonl(join(entry.parentPath, entry.name))) records.push(asObject(raw));
+			for await (const raw of readJsonl(path)) records.push(asObject(raw));
 
 			const hasUsageRecords = records.some((record) => record.type === 'token_usage_record');
 			const seenResponses = new Set<string>();

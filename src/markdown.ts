@@ -134,7 +134,8 @@ function header(report: Report, meta: ReportMeta): string {
 	const weeks = Math.ceil(dayKeysBetween(report.since, report.until).length / 7);
 	const generated = `${dayKey(meta.generated)} ${clock(meta.generated)}`;
 	const authors = meta.authors?.length ? meta.authors.map(code).join(', ') : code('git config user.email');
-	const roots = meta.gitRoots.map((root) => code(homePath(root, meta.home))).join(', ');
+	const paths = (dirs: string[]) => dirs.map((dir) => code(homePath(dir, meta.home))).join(', ');
+	const roots = paths(meta.gitRoots);
 	const git = meta.withGit ? `${count(meta.repos)} repos under ${roots} · authors: ${authors}` : 'skipped (--no-git)';
 	const lines = [
 		'# TigerGrid report',
@@ -148,8 +149,8 @@ function header(report: Report, meta: ReportMeta): string {
 			['Source', 'Scanned'],
 			[false, false],
 			[
-				['Claude Code', `${count(meta.claudeFiles)} transcripts in ${code(homePath(meta.claudeDir, meta.home))}`],
-				['Codex', `${count(meta.codexFiles)} rollout files in ${code(homePath(meta.codexDir, meta.home))}`],
+				['Claude Code', `${count(meta.claudeFiles)} transcripts in ${paths(meta.claudeDirs)}`],
+				['Codex', `${count(meta.codexFiles)} rollout files in ${paths(meta.codexDirs)}`],
 				['Git', git]
 			]
 		)

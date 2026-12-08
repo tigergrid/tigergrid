@@ -8,8 +8,8 @@ export interface Config {
 	gitRoots?: string[];
 	/** `git log --author` patterns, like repeated `--author` flags. */
 	authors?: string[];
-	/** Like `--claude-dir`. */
-	claudeDir?: string;
-	/** Like `--codex-dir`. */
-	codexDir?: string;
+	/** Claude Code projects dirs, like repeated `--claude-dir` flags. The file may give one path or a list. */
+	claudeDir?: string[];
+	/** Codex home dirs, like repeated `--codex-dir` flags. The file may give one path or a list. */
+	codexDir?: string[];
 }

@@ -216,7 +216,7 @@ describe('config file', () => {
 		const path = config('all.json', {
 			gitRoots: [git.root],
 			authors: ['dev@acme.test'],
-			claudeDir: join(process.cwd(), 'test/fixtures/claude'),
+			claudeDir: [join(process.cwd(), 'test/fixtures/claude')],
 			codexDir: join(process.cwd(), 'test/fixtures/codex')
 		});
 		const result = cli('--json', '-w', '520', '--config', path);
