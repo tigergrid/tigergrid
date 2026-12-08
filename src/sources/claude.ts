@@ -44,6 +44,8 @@ export function isHumanPrompt(raw: unknown): boolean {
  * per-day prompts and tokens per model); sub-agent files carry their parent's session id, so
  * they fold into it.
  *
+ * Reads the record kinds and fields in src/contracts/claude.ts.
+ *
  * Implements rule: session.identity, tokens.fresh
  *
  * @returns the number of transcript files scanned, copies not counted (0 if no folder exists);

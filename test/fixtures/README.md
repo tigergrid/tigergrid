@@ -18,6 +18,16 @@ Every transcript line is written to cover one rule. Lines that must *not* count 
 | `codex/external_agent_session_imports.json` | The import ledger that names `codex-imported-1` |
 | `git/repos.json` | Turned into real repos in a temp dir by `test/helpers/git-fixture.ts`: AI and human commits, a colleague's commit, an old commit, a stash dated 09-10 (must not count), a clone (same hashes), a repo in `node_modules`, and one past the depth limit |
 
+## Contract fixtures (`contracts/`)
+
+Real record shapes per tool version, every field the tool writes kept and values redacted to the same fictional developer, so the parsers are tested against what each release actually writes. Each is listed in its contract's `formats` (`src/contracts/`); `test/contracts.test.ts` checks it against the contract and runs the parser over it.
+
+| Folder | Versions | Expected (`since = 2026-01-01`) |
+| --- | --- | --- |
+| `contracts/claude-2.1` | Claude Code 2.1.170–2.1.330 | 2 prompts (string and text-block forms; a tool result, a meta message, a task notification and a sub-agent's first message don't count); 1,864 tokens = 1,302 (one response on two lines, counted once) + 110 + 452 (sub-agent); models `claude-opus-5-5`, `claude-haiku-5-5`; branch `main`. Also `ai-title`, `custom-title`, `attachment` and `system` records, which are skipped |
+| `contracts/codex-0.130` | Codex 0.130–0.141 | 1 prompt; 3,673 tokens from `token_count` (13,573 − 9,984 + 84); a `null` info and a repeated total skipped |
+| `contracts/codex-0.173` | Codex 0.143–0.173 | 1 prompt; 4,273 tokens from `token_usage_record` (3,673 + 600), one repeated `response_id` and the `token_count` event skipped; model `gpt-5.6-terra` |
+
 ## Expected results (`since = 2026-09-01`)
 
 Tokens are *fresh* tokens: uncached input + cache writes + output for Claude, input − cached input + output for Codex.

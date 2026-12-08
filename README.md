@@ -181,11 +181,14 @@ bun run check         # typecheck src/, test/ and types/
 bun run lint          # type-aware ESLint with the conventions in docs/CONVENTIONS.md
 bun run format        # Prettier (format:check only checks)
 bun run precommit     # all four, as the husky pre-commit hook runs them
+bun run contracts     # check this machine's transcripts against src/contracts (exit 1 on a misfit)
 ```
 
 TypeScript provides type checking and typescript-eslint support. Exported types live in `types/`; transcript records are read as `unknown` and narrowed through `src/json.ts`.
 
 The fixtures in [`test/fixtures/`](test/fixtures/README.md) are a small fictional week of activity, with every expected number written down so you can check the tests against them.
+
+**Source contracts.** Claude Code and Codex transcripts are undocumented and change with releases. [`src/contracts/`](src/contracts/) says what the parsers read from each source: the record kinds, every field with its type and meaning, the kinds deliberately skipped, and the tool versions it was checked against, each with a fixture of real record shapes (values redacted) in `test/fixtures/contracts/`. git's commands are built from `src/contracts/git.ts`. `bun run contracts` checks the transcripts on your machine: a kind the contract doesn't know is listed as new; a read record with a missing field or the wrong type is a failure. When a release changes the format, update the contract, add a fixture for the new version range, and the tests hold the parser to it.
 
 ## Known limits
 

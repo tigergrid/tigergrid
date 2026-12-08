@@ -38,10 +38,10 @@ async function importedThreadIds(home: string): Promise<Set<string>> {
  * which Codex may still be appending to, is the one read.
  *
  * @returns absolute or `root`-relative paths, plain files first.
- * Called by: loadCodex.
+ * Called by: loadCodex, contracts.check (checkSource).
  * Calls: glob.
  */
-async function rolloutFiles(root: string): Promise<string[]> {
+export async function rolloutFiles(root: string): Promise<string[]> {
 	const paths: string[] = [];
 	for await (const entry of glob('**/*.jsonl*', { cwd: root, withFileTypes: true })) {
 		if (!entry.isFile() || !/\.jsonl(\.zst)?$/.test(entry.name)) continue;
@@ -77,6 +77,8 @@ export const fresh = (rawUsage: unknown): number => {
  * or, in older rollouts, from `token_count` events, skipping repeats of the same running total.
  * Each session is also recorded whole in `activity`, with the model of each turn; a sub-agent
  * thread's records go to the session that started it.
+ *
+ * Reads the record kinds and fields in src/contracts/codex.ts.
  *
  * Implements rule: session.identity, prompt.human, tokens.fresh
  *

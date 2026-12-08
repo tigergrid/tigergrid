@@ -5,6 +5,14 @@ import { isAbsolute, join, relative } from 'node:path';
 import type { Activity, LineStats } from '../../types/activity';
 import type { Days } from '../../types/days';
 import { emptyActivity, issueRefs } from '../activity';
+import {
+	FIELD_SEPARATOR,
+	GIT_LOG,
+	GIT_SHORTSTAT,
+	RECORD_SEPARATOR,
+	SHORTSTAT,
+	SUBMODULE_PATHS
+} from '../contracts/git';
 import { day, dayKey, keyOfTimestamp } from '../days';
 import { aiMarkers, LISTS } from '../rules/dictionaries';
 import { DEFAULT_PARAMS } from '../rules/params';
@@ -26,13 +34,7 @@ const SKIP = new Set(LISTS.skipDirs.items);
  */
 async function submodules(repo: string): Promise<string[]> {
 	if (!existsSync(join(repo, '.gitmodules'))) return [];
-	const listed = await gitOutput(repo, [
-		'config',
-		'--file',
-		'.gitmodules',
-		'--get-regexp',
-		String.raw`^submodule\..*\.path$`
-	]);
+	const listed = await gitOutput(repo, ['config', '--file', '.gitmodules', '--get-regexp', SUBMODULE_PATHS]);
 	const paths = listed
 		.split('\n')
 		.filter((line) => line.includes(' '))
@@ -105,6 +107,7 @@ export function gitOutput(repo: string, args: string[]): Promise<string> {
  * because worktrees and clones share history: repos are read in path order, so history they
  * share always goes to the same one. Each commit is also recorded whole in `activity`, with the
  * repos, roots and authors of the scan. Repos are searched `depth` folders deep (repoScanDepth).
+ * Reads git's output as src/contracts/git.ts (GIT_LOG) describes it.
  *
  * Implements rule: repo.scan, commit.ai, commit.issue
  *
@@ -128,10 +131,10 @@ export async function loadGit(
 	activity.roots = roots;
 	activity.authors = authors;
 
-	const logs = await Promise.all(repos.map((repo) => gitOutput(repo, logArgs(since, authors, '%H%x1f%aI%x1f%B%x1e'))));
+	const logs = await Promise.all(repos.map((repo) => gitOutput(repo, logArgs(since, authors, GIT_LOG.format))));
 	repos.forEach((repo, index) => {
-		for (const entry of (logs[index] ?? '').split('\x1e')) {
-			const [hash, date, body = ''] = entry.trim().split('\x1f');
+		for (const entry of (logs[index] ?? '').split(RECORD_SEPARATOR)) {
+			const [hash, date, body = ''] = entry.trim().split(FIELD_SEPARATOR);
 			if (!hash || !date || seen.has(hash)) continue;
 			seen.add(hash);
 			const key = keyOfTimestamp(date);
@@ -187,7 +190,7 @@ const logArgs = (since: string, authors: string[], format: string): string[] => 
  * commits they need by hash), read with `--shortstat`. It's a
  * separate pass because diffing makes `git log` about ten times slower, so only the Markdown
  * report pays for it, and only for its window. Merges and empty commits change no lines and get
- * no entry.
+ * no entry. Reads the output as src/contracts/git.ts (GIT_SHORTSTAT) describes it.
  *
  * @returns commit hash → its line counts.
  * Called by: report.writeMarkdown, tests.
@@ -196,15 +199,15 @@ const logArgs = (since: string, authors: string[], format: string): string[] => 
 export async function lineStats(repos: string[], since: string, authors: string[]): Promise<Map<string, LineStats>> {
 	const stats = new Map<string, LineStats>();
 	const logs = await Promise.all(
-		repos.map((repo) => gitOutput(repo, [...logArgs(since, authors, '%x1e%H'), '--shortstat']))
+		repos.map((repo) => gitOutput(repo, [...logArgs(since, authors, GIT_SHORTSTAT.format), '--shortstat']))
 	);
-	for (const entry of logs.flatMap((log) => log.split('\x1e'))) {
+	for (const entry of logs.flatMap((log) => log.split(RECORD_SEPARATOR))) {
 		const [hash, ...rest] = entry.trim().split('\n');
 		const summary = rest.join(' ');
 		if (!hash || !summary) continue;
 		stats.set(hash, {
-			added: Number(/(\d+) insertion/.exec(summary)?.[1] ?? 0),
-			removed: Number(/(\d+) deletion/.exec(summary)?.[1] ?? 0)
+			added: Number(SHORTSTAT.added.exec(summary)?.[1] ?? 0),
+			removed: Number(SHORTSTAT.removed.exec(summary)?.[1] ?? 0)
 		});
 	}
 	return stats;

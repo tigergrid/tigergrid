@@ -24,6 +24,7 @@
 		"build:lib": "bun scripts/build-lib.ts",
 		"prepack": "bun run build:lib",
 		"smoke": "bun scripts/smoke.ts",
+		"contracts": "bun scripts/contracts.ts",
 		"svg": "mkdir -p out && bun src/cli.ts -w 53 --svg out/tigergrid.svg",
 		"svg:all": "bun scripts/svg-all.ts",
 		"svg:combined": "mkdir -p out && bun src/cli.ts -w 53 -m sessions,commits,ai --svg out/tigergrid-combined.svg",

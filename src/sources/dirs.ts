@@ -9,7 +9,7 @@ import { relative } from 'node:path';
  * order given.
  *
  * @returns the folders; earlier ones win when a transcript is in more than one.
- * Called by: loadClaude, loadCodex.
+ * Called by: loadClaude, loadCodex, contracts.check (checkSource).
  * Calls: nothing.
  */
 export function dirList(dirs: string | readonly string[]): string[] {
