@@ -1,3 +1,5 @@
+import type { Params } from './rules';
+
 /** What `--suggest` needs besides the activity: the window and the folders that never group. */
 export interface SuggestContext {
 	since: string;
@@ -57,4 +59,12 @@ export interface Suggestion {
 		/** A container's folders whose written files no product claimed, with how many writes: candidates to name. */
 		unclaimed?: { folder: string; writes: number }[];
 	}[];
+}
+
+/** What the suggestion report says about its own making. */
+export interface SuggestMeta {
+	generated: Date;
+	version: string;
+	/** The parameter values in force. */
+	params: Params;
 }

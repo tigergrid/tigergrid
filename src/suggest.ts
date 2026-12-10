@@ -282,7 +282,9 @@ export function suggestProducts(
 		}
 	}
 	// A container (step 5) joins nothing and nothing joins it.
-	const isContainer = (group: Group) => CONTAINER.has(group.stem);
+	// The whole folder name must be listed: `knowledge-cards` is a product, `knowledge` a container.
+	const isContainer = (group: Group) =>
+		group.units.length > 0 && group.units.every((unit) => CONTAINER.has(basename(unit.path).toLowerCase()));
 	for (const group of [...groups]) {
 		if (!groups.includes(group) || isContainer(group)) continue;
 		const held = groups.filter(

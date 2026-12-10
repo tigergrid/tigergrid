@@ -24,6 +24,7 @@ import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } 
 import { detectTheme, isTerminalTheme } from './render/theme';
 import { resolveParams } from './rules/params';
 import { suggestProducts } from './suggest';
+import { suggestionReport } from './suggest-report';
 import pkg from '../package.json';
 
 /** The window without `-w`: a year, in whole weeks. */
@@ -49,6 +50,7 @@ Usage: tigergrid [options]
                         projects with their repos, sessions and commits (plus its SVG)
       --suggest <file>  also write a draft of the settings file's clients and products,
                         guessed from the window's repos, titles and prompts, with evidence
+                        (plus a Markdown report of it next to the file)
       --json            print per-day data as JSON instead of the graph
       --csv             print every day in the window as CSV instead of the graph
       --cells <style>   matrix | wide                                (default: matrix)
@@ -253,11 +255,15 @@ async function main() {
 		console.log(dim(`  wrote ${written.report} and ${written.svg}`));
 	}
 	if (args.suggest) {
-		const draft = suggestProducts(activity, { since, until, home: homedir() }, sources.params);
+		const params = sources.params ?? resolveParams();
+		const draft = suggestProducts(activity, { since, until, home: homedir() }, params);
 		const file = expandPath(args.suggest, process.cwd());
+		// The report sits next to the JSON: `suggest.json` → `suggest.md`.
+		const report = `${file.replace(/\.json$/i, '')}.md`;
 		await writeFile(file, `${JSON.stringify(draft, null, '\t')}\n`);
+		await writeFile(report, suggestionReport(draft, { generated: new Date(), version: pkg.version, params }));
 		const counts = `${draft.products.length} products, ${draft.clients.length} clients`;
-		console.log(dim(`  wrote ${file}: a draft with ${counts}; nothing was changed in your settings`));
+		console.log(dim(`  wrote ${file} and ${report}: a draft with ${counts}; nothing was changed in your settings`));
 	}
 	console.log();
 }

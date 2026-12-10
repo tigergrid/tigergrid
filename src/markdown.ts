@@ -70,10 +70,10 @@ const plural = (value: number, noun: string): string => `${count(value)} ${noun}
  * Called by: the section renderers.
  * Calls: nothing.
  */
-const code = (text: string): string => `\`${text.replaceAll('`', "'").replaceAll('|', '\\|')}\``;
+export const code = (text: string): string => `\`${text.replaceAll('`', "'").replaceAll('|', '\\|')}\``;
 
 /** A whole number with thousands separators: `1,204`. Called by: the section renderers. Calls: nothing. */
-const count = (value: number): string => value.toLocaleString('en-US');
+export const count = (value: number): string => value.toLocaleString('en-US');
 
 /** `part` as a whole percentage of `whole`; 0 when there's no whole. Called by: the section renderers. Calls: nothing. */
 const percent = (part: number, whole: number): string => `${whole ? Math.round((part / whole) * 100) : 0} %`;
