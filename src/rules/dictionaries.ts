@@ -59,6 +59,11 @@ export const LISTS: Readonly<Record<ListName, ListSpec>> = {
 		],
 		meaning: 'Folder names that say nothing about the product: such a folder groups only with its siblings.'
 	},
+	containerNames: {
+		items: ['org', 'docs', 'doc', 'notes', 'wiki', 'handbook', 'knowledge', 'research'],
+		meaning:
+			'Names of repos that cover several products, like a company’s strategy or notes repo: their files count for the products their folders name.'
+	},
 	stopWords: {
 		items: [
 			'about',

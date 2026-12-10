@@ -25,7 +25,8 @@ export interface ParamSpec {
 }
 
 /** The word lists the rules match against; `src/rules/dictionaries.ts` holds them. */
-export type ListName = 'aiCoAuthors' | 'aiFooters' | 'skipDirs' | 'writeTools' | 'genericNames' | 'stopWords';
+export type ListName =
+	'aiCoAuthors' | 'aiFooters' | 'skipDirs' | 'writeTools' | 'genericNames' | 'containerNames' | 'stopWords';
 
 /** One word list and what it is for. */
 export interface ListSpec {

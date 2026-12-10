@@ -48,5 +48,13 @@ export interface Suggestion {
 	clients: { name: string }[];
 	products: SuggestedProduct[];
 	/** Groups not suggested as products, and why: too little evidence, or a folder holding several products. */
-	minor: { name: string; paths: string[]; sessions: number; commits: number; why: string }[];
+	minor: {
+		name: string;
+		paths: string[];
+		sessions: number;
+		commits: number;
+		why: string;
+		/** A container's folders whose written files no product claimed, with how many writes: candidates to name. */
+		unclaimed?: { folder: string; writes: number }[];
+	}[];
 }

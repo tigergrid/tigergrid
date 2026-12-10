@@ -6,8 +6,9 @@ import { patchedPaths } from '../src/sources/codex';
 import { stemOf, suggestProducts } from '../src/suggest';
 
 // --suggest drafts products from evidence (rule suggest.product). A small fictional machine: one
-// client folder with two flows repos and an org repo, a second client with its own org repo, a
-// TigerGrid folder holding grid and hq, a one-commit experiment, and a session in ~/Downloads.
+// client folder with two flows repos and an org repo (a container with numbered strategy folders),
+// a second client with its own org repo, a TigerGrid folder holding grid and hq, a one-commit
+// experiment, and a session in ~/Downloads.
 
 const HOME = '/home/dev';
 const CODE = `${HOME}/code`;
@@ -61,7 +62,15 @@ function machine(): Activity {
 	const sessions = [
 		session(`${CODE}/acme/flows`, { title: 'Flows DB migration', writes: [`${CODE}/acme/flows/src/db.ts`] }),
 		session(`${CODE}/acme/flows-cloud`, { title: 'Deploy flows cloud', words: ['flows', 'deploy'] }),
-		session(`${CODE}/acme/org`, { title: 'Roadmap review', writes: [`${CODE}/acme/org/plan.md`] }),
+		// One file goes to Flows; the other two name no product and stay with the container.
+		session(`${CODE}/acme/org`, {
+			title: 'Roadmap review',
+			writes: [
+				`${CODE}/acme/org/plan.md`,
+				`${CODE}/acme/org/Strategy_26/02.TigerFlows/pricing.md`,
+				`${CODE}/acme/org/Strategy_26/03.Widgets/idea.md`
+			]
+		}),
 		session(`${CODE}/acme/org`, { title: 'Hiring plan' }),
 		session(`${CODE}/TigerGrid`, { title: 'TigerGrid docs site', words: ['TigerGrid', 'tigergrid'] }),
 		session(`${CODE}/TigerGrid/grid`, { title: 'Grid CLI flags', writes: [`${CODE}/TigerGrid/grid/src/cli.ts`] }),
@@ -96,14 +105,29 @@ describe('stemOf', () => {
 describe('suggestProducts', () => {
 	test('repos whose names start alike are one product, named as its titles spell it', () => {
 		const flows = product('Flows');
-		expect(flows?.paths).toEqual(['~/code/acme/flows-cloud/**', '~/code/acme/flows/**']);
+		expect(flows?.paths).toContain('~/code/acme/flows-cloud/**');
+		expect(flows?.paths).toContain('~/code/acme/flows/**');
 		expect(flows?.client).toBe('acme');
-		expect(flows?.evidence).toMatchObject({ sessions: 2, commits: 4, writes: 1 });
 	});
 
-	test('a generic folder name stays with its client and carries its name', () => {
-		expect(product('acme org')?.paths).toEqual(['~/code/acme/org/**']);
-		expect(product('globex org')?.paths).toEqual(['~/code/globex/org/**']);
+	test('a generic-named repo is a container: its files go to the products its folders name', () => {
+		const flows = product('Flows');
+		expect(flows?.paths).toContain('~/code/acme/org/Strategy_26/02.TigerFlows/**');
+		// The roadmap session counts a third for Flows: one of its three files.
+		expect(flows?.evidence).toMatchObject({ sessions: 3, commits: 4, writes: 2 });
+		expect(flows?.evidence.titles).toContain('Roadmap review');
+		const minor = Object.fromEntries(draft.minor.map((entry) => [entry.name, entry]));
+		// A folder naming no product founds none; the container lists it for a person to judge.
+		expect(draft.products.map((entry) => entry.name)).not.toContain('Widgets');
+		expect(minor['acme org']?.unclaimed).toEqual([
+			{ folder: '.', writes: 1 },
+			{ folder: 'Strategy_26/03.Widgets', writes: 1 }
+		]);
+		// The containers keep the rest, carry their client's name, and are not products.
+		expect(minor['acme org']).toMatchObject({ sessions: 2, commits: 0 });
+		expect(minor['globex org']).toMatchObject({ sessions: 0, commits: 6 });
+		expect(minor['acme org']?.why).toStartWith('a container');
+		expect(draft.products.map((entry) => entry.name)).not.toContain('acme org');
 	});
 
 	test('a folder takes in the repos it holds when the names agree; sessions naming it join it', () => {
@@ -115,14 +139,18 @@ describe('suggestProducts', () => {
 	});
 
 	test('little evidence is minor; a session outside the workspace counts nowhere', () => {
-		expect(draft.minor).toEqual([
-			{ name: 'scratch', paths: ['~/code/scratch/**'], sessions: 0, commits: 1, why: 'too little evidence' }
-		]);
+		expect(draft.minor.find((entry) => entry.name === 'scratch')).toEqual({
+			name: 'scratch',
+			paths: ['~/code/scratch/**'],
+			sessions: 0,
+			commits: 1,
+			why: 'too little evidence'
+		});
 		expect(draft.products.flatMap((entry) => entry.evidence.titles)).not.toContain('Upgrade system');
 	});
 
 	test('clients are the products’ first folders; the busiest product comes first', () => {
-		expect(draft.clients).toEqual([{ name: 'TigerGrid' }, { name: 'acme' }, { name: 'globex' }]);
+		expect(draft.clients).toEqual([{ name: 'TigerGrid' }, { name: 'acme' }]);
 		expect(draft.products[0]?.name).toBe('TigerGrid');
 	});
 

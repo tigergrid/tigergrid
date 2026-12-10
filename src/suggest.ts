@@ -1,4 +1,4 @@
-import { basename, dirname, relative, sep } from 'node:path';
+import { basename, dirname, join as joinPath, relative, sep } from 'node:path';
 import type { Activity, Session } from '../types/activity';
 import type { Params } from '../types/rules';
 import type { SuggestContext, SuggestedProduct, Suggestion } from '../types/suggest';
@@ -21,6 +21,10 @@ const SHOWN = 8;
 const STEM_SKIP = new Set(['old', 'new', 'tmp', 'temp', 'test', 'tests', 'legacy', 'private', 'copy', 'backup']);
 
 const GENERIC = new Set(LISTS.genericNames.items);
+const CONTAINER = new Set(LISTS.containerNames.items);
+
+/** How deep below a container its unclaimed folders are listed: `Strategy_26/Notes`. */
+const UNCLAIMED_DEPTH = 2;
 const STOP = new Set(LISTS.stopWords.items);
 
 /** A repo, or a folder that holds repos, with the sessions and commits that fell on it. */
@@ -29,6 +33,8 @@ interface Unit {
 	/** Session → the share of its evidence that fell here (0–1). */
 	sessions: Map<Session, number>;
 	writes: number;
+	/** Session → the files it wrote here, with how often. */
+	written: Map<Session, Map<string, number>>;
 	commits: number;
 }
 
@@ -181,10 +187,15 @@ function nameOf(group: Group): { name: string; named: string } {
  * 4. Groups with the same name join, unless the name is generic; a folder's group takes in the groups of the repos it holds
  *    when one name contains the other (`TigerGrid` holds `grid`); then a group joins a busier one
  *    when `suggestJoinPercent` of its sessions name it.
- * 5. A group with fewer than `suggestMinSessions` sessions and `suggestMinCommits` commits, or a
- *    folder holding the repos of two or more other groups (an organisation), is listed as minor.
+ * 5. A repo named like `org` or `docs` (containerNames) is a container (it takes part in no join): a file
+ *    written in it counts for the group named by the shallowest folder on its path that is the
+ *    group's name or stem or ends with it (`02.TigerFlows` → Flows). The rest stays with the
+ *    container, whose entry lists the folders no product claimed.
+ * 6. A group with fewer than `suggestMinSessions` sessions and `suggestMinCommits` commits, or a
+ *    container, or a folder holding the repos of two or more other groups (an organisation), is
+ *    listed as minor.
  *    A product's client is the first folder below the scan root that holds its repos, when they
- *    share one that isn't an archive; a generic name gets its client in front (`Acme org`).
+ *    share one that isn't an archive; a container's name gets its client in front (`Acme org`).
  *
  * Implements rule: suggest.product
  *
@@ -210,7 +221,7 @@ export function suggestProducts(
 	const unitAt = (path: string) => {
 		let unit = units.get(path);
 		if (!unit) {
-			unit = { path, sessions: new Map(), writes: 0, commits: 0 };
+			unit = { path, sessions: new Map(), writes: 0, written: new Map(), commits: 0 };
 			units.set(path, unit);
 		}
 		return unit;
@@ -219,17 +230,18 @@ export function suggestProducts(
 		if (![...session.days.keys()].some((key) => key >= since && key <= until)) continue;
 		const folder = session.folder;
 		const ownFolder = folder && folder !== home && inWorkspace(folder) ? folder : undefined;
-		const byRepo = new Map<string, number>();
+		const byRepo = new Map<string, Map<string, number>>();
 		for (const [path, count] of session.writes) {
 			const repo = repoOf(path) ?? (ownFolder && inside(path, ownFolder) ? ownFolder : undefined);
-			if (repo) byRepo.set(repo, (byRepo.get(repo) ?? 0) + count);
+			if (repo) byRepo.set(repo, (byRepo.get(repo) ?? new Map<string, number>()).set(path, count));
 		}
-		const written = total(byRepo);
+		const written = [...byRepo.values()].reduce((sum, files) => sum + total(files), 0);
 		if (written > 0) {
-			for (const [repo, count] of byRepo) {
+			for (const [repo, files] of byRepo) {
 				const unit = unitAt(repo);
-				unit.sessions.set(session, count / written);
-				unit.writes += count;
+				unit.sessions.set(session, total(files) / written);
+				unit.writes += total(files);
+				unit.written.set(session, files);
 			}
 			continue;
 		}
@@ -245,7 +257,7 @@ export function suggestProducts(
 	const byStem = new Map<string, Group>();
 	for (const unit of units.values()) {
 		const stem = stemOf(basename(unit.path));
-		const key = GENERIC.has(stem) ? `${dirname(unit.path)}${sep}${stem}` : stem;
+		const key = GENERIC.has(stem) || CONTAINER.has(stem) ? `${dirname(unit.path)}${sep}${stem}` : stem;
 		const group = byStem.get(key) ?? { stem, units: [], name: '', named: '', merged: [] };
 		group.units.push(unit);
 		byStem.set(key, group);
@@ -269,11 +281,14 @@ export function suggestProducts(
 			join(group, other, 'same name');
 		}
 	}
+	// A container (step 5) joins nothing and nothing joins it.
+	const isContainer = (group: Group) => CONTAINER.has(group.stem);
 	for (const group of [...groups]) {
-		if (!groups.includes(group)) continue;
+		if (!groups.includes(group) || isContainer(group)) continue;
 		const held = groups.filter(
 			(other) =>
 				other !== group &&
+				!isContainer(other) &&
 				other.units.every((unit) =>
 					group.units.some((mine) => mine.path !== unit.path && inside(unit.path, mine.path))
 				) &&
@@ -287,14 +302,71 @@ export function suggestProducts(
 	}
 	const joinShare = params.suggestJoinPercent / 100;
 	for (const group of [...groups].sort((left, right) => busyness(left) - busyness(right))) {
-		if (!groups.includes(group) || sessionsOf(group).size === 0) continue;
+		if (!groups.includes(group) || isContainer(group) || sessionsOf(group).size === 0) continue;
 		const target = groups
-			.filter((other) => other !== group && norm(other.name).length >= 4 && busyness(other) > busyness(group))
+			.filter(
+				(other) =>
+					other !== group && !isContainer(other) && norm(other.name).length >= 4 && busyness(other) > busyness(group)
+			)
 			.map((other) => ({ other, share: presence(group, other.name) }))
 			.filter(({ share }) => share >= joinShare && share > presence(group, group.name))
 			.sort((left, right) => right.share - left.share)[0];
 		if (target) {
 			join(target.other, group, `${Math.round(target.share * 100)}% of its sessions name “${target.other.name}”`);
+		}
+	}
+
+	// 5. Containers: a file written in one counts for the product a folder on its path names.
+	const containers = groups.filter(isContainer);
+	const named = groups.filter((group) => !isContainer(group) && !GENERIC.has(norm(group.name)));
+	/** The group a folder name names: it is the group's name or stem, or ends with it (`02.TigerFlows` → Flows). */
+	const groupNamedBy = (folder: string): Group | undefined => {
+		const key = norm(folder);
+		const names = (group: Group) => [norm(group.name), group.stem.replace(/[-_]/g, '')];
+		return named
+			.filter((group) => names(group).some((name) => key === name || (name.length >= 4 && key.endsWith(name))))
+			.sort((left, right) => norm(right.name).length - norm(left.name).length)[0];
+	};
+	/** Where a file in a container goes: the shallowest folder on its path that names a product. */
+	const destination = (container: string, path: string): { folder: string; group: Group } | undefined => {
+		const parts = relative(container, dirname(path)).split(sep).filter(Boolean);
+		for (const [depth, part] of parts.entries()) {
+			const group = groupNamedBy(part);
+			if (group) return { folder: joinPath(container, ...parts.slice(0, depth + 1)), group };
+		}
+		return undefined;
+	};
+	// Container → folder (relative, cut to UNCLAIMED_DEPTH) → writes no product claimed.
+	const unclaimed = new Map<Group, Map<string, number>>();
+	for (const container of containers) {
+		const left = new Map<string, number>();
+		unclaimed.set(container, left);
+		for (const unit of container.units) {
+			for (const [session, files] of unit.written) {
+				const share = unit.sessions.get(session) ?? 0;
+				const all = total(files);
+				for (const [path, count] of files) {
+					const target = destination(unit.path, path);
+					if (!target) {
+						const folder = relative(unit.path, dirname(path)).split(sep).slice(0, UNCLAIMED_DEPTH).join('/') || '.';
+						left.set(folder, (left.get(folder) ?? 0) + count);
+						continue;
+					}
+					let place = target.group.units.find((entry) => entry.path === target.folder);
+					if (!place) {
+						place = { path: target.folder, sessions: new Map(), writes: 0, written: new Map(), commits: 0 };
+						target.group.units.push(place);
+					}
+					const moved = (share * count) / all;
+					place.sessions.set(session, (place.sessions.get(session) ?? 0) + moved);
+					place.writes += count;
+					place.written.set(session, (place.written.get(session) ?? new Map<string, number>()).set(path, count));
+					unit.writes -= count;
+					const rest = (unit.sessions.get(session) ?? 0) - moved;
+					if (rest > 1e-9) unit.sessions.set(session, rest);
+					else unit.sessions.delete(session);
+				}
+			}
 		}
 	}
 
@@ -317,7 +389,7 @@ export function suggestProducts(
 			.map(({ word }) => word);
 	};
 
-	// 5. Products, minor groups and clients.
+	// 6. Products, minor groups and clients.
 	// The first folder below the scan root, unless the repo sits right in the root or it's an archive.
 	const clientOf = (path: string): string | undefined => {
 		const root = activity.roots.filter((dir) => inside(path, dir)).sort((left, right) => right.length - left.length)[0];
@@ -340,6 +412,23 @@ export function suggestProducts(
 		const sessions = sessionsOf(group);
 		const commits = commitsOf(group);
 		const paths = [...new Set(group.units.map((unit) => `${tilde(unit.path)}/**`))].sort();
+		if (isContainer(group)) {
+			const why = 'a container: files in its product folders count for those products; the rest stays with the client';
+			const client = clientOf(group.units[0]?.path ?? '');
+			const left = [...(unclaimed.get(group) ?? new Map<string, number>())]
+				.sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
+				.slice(0, SHOWN)
+				.map(([folder, writes]) => ({ folder, writes }));
+			minor.push({
+				name: client ? `${client} ${group.name}` : group.name,
+				paths,
+				sessions: sessions.size,
+				commits,
+				why,
+				...(left.length ? { unclaimed: left } : {})
+			});
+			continue;
+		}
 		if (holdsProducts(group)) {
 			minor.push({ name: group.name, paths, sessions: sessions.size, commits, why: 'holds several products' });
 			continue;

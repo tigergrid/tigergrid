@@ -87,8 +87,15 @@ export const RULES: readonly Rule[] = [
 		id: 'suggest.product',
 		title: 'Suggested products',
 		statement:
-			'each session’s evidence falls on the repos it wrote files in, by share of its writes; a session that wrote none counts for its folder when that is in a repo, holds repos or lies below a directory the git scan starts from. Commits count for their repo. Repos whose folder names start alike (`flows`, `flows-cloud`) form one product, except names like {genericNames}, which group only with their siblings. A product is named after the spelling of its folder name its titles and prompts use most. Products with the same name join (generic names excepted), a folder joins the repos it holds when one name contains the other, and a product joins a busier one when {suggestJoinPercent}% of its sessions name it. Fewer than {suggestMinSessions} sessions and {suggestMinCommits} commits make a product minor, as does a folder holding several products. A product’s client is the first folder below the scan’s start that holds all its repos, archives aside. Its distinctive words leave out {stopWords}.',
-		uses: ['genericNames', 'suggestJoinPercent', 'suggestMinSessions', 'suggestMinCommits', 'stopWords'],
+			'each session’s evidence falls on the repos it wrote files in, by share of its writes; a session that wrote none counts for its folder when that is in a repo, holds repos or lies below a directory the git scan starts from. Commits count for their repo. Repos whose folder names start alike (`flows`, `flows-cloud`) form one product, except names like {genericNames}, which group only with their siblings. A repo named like {containerNames} is a container, not a product: a file written in it counts for the product named by the shallowest folder on its path that is that product’s name or ends with it (`02.TigerFlows` → Flows); its other files, sessions and commits stay with its client, and the draft lists the folders no product claimed. A product is named after the spelling of its folder name its titles and prompts use most. Products with the same name join, a folder joins the repos it holds when one name contains the other, and a product joins a busier one when {suggestJoinPercent}% of its sessions name it. Fewer than {suggestMinSessions} sessions and {suggestMinCommits} commits make a product minor; containers and folders holding several products are listed as minor too. A product’s client is the first folder below the scan’s start that holds all its repos, archives aside. Its distinctive words leave out {stopWords}.',
+		uses: [
+			'genericNames',
+			'containerNames',
+			'suggestJoinPercent',
+			'suggestMinSessions',
+			'suggestMinCommits',
+			'stopWords'
+		],
 		command: '--suggest'
 	}
 ];
