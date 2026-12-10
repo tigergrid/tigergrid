@@ -134,6 +134,12 @@ describe('argument errors', () => {
 		expect(result.stderr).toContain('tigergrid: unknown metric "vibes"');
 	});
 
+	test('an unknown --sort exits 1 and names the choices', () => {
+		const result = cli('--sort', 'busy');
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain('unknown --sort "busy": use sessions, prompts, files, commits');
+	});
+
 	test('an unknown cell style or theme exits 1', () => {
 		expect(cli('--cells', 'round').stderr).toContain('tigergrid: unknown cell style "round"');
 		expect(cli('--theme', 'solarized').stderr).toContain('tigergrid: unknown theme "solarized"');

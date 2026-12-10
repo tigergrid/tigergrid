@@ -23,7 +23,7 @@ import {
 import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } from './render/terminal';
 import { detectTheme, isTerminalTheme } from './render/theme';
 import { resolveParams } from './rules/params';
-import { suggestProducts } from './suggest';
+import { SUGGEST_SORTS, suggestProducts } from './suggest';
 import { suggestionReport } from './suggest-report';
 import pkg from '../package.json';
 
@@ -51,6 +51,8 @@ Usage: tigergrid [options]
       --suggest <file>  also write a draft of the settings file's clients and products,
                         guessed from the window's repos, titles and prompts, with evidence
                         (plus a Markdown report of it next to the file)
+      --sort <count>    with --suggest: sessions | prompts | files | commits,
+                        the count products are sorted by, busiest first  (default: sessions)
       --json            print per-day data as JSON instead of the graph
       --csv             print every day in the window as CSV instead of the graph
       --cells <style>   matrix | wide                                (default: matrix)
@@ -81,6 +83,7 @@ const { values: args } = parseArgs({
 		svg: { type: 'string' },
 		md: { type: 'string' },
 		suggest: { type: 'string' },
+		sort: { type: 'string', default: 'sessions' },
 		json: { type: 'boolean', default: false },
 		csv: { type: 'boolean', default: false },
 		cells: { type: 'string', default: 'matrix' },
@@ -164,6 +167,10 @@ async function main() {
 	if (args.help) {
 		console.log(HELP);
 		process.exit(0);
+	}
+	const sortKey = args.sort;
+	if (!SUGGEST_SORTS.some((key) => key === sortKey)) {
+		die(`unknown --sort "${sortKey}": use ${SUGGEST_SORTS.join(', ')}`);
 	}
 	const metrics: Metric[] = [];
 	for (const name of args.metric.split(',').map((part) => part.trim())) {
@@ -256,7 +263,8 @@ async function main() {
 	}
 	if (args.suggest) {
 		const params = sources.params ?? resolveParams();
-		const draft = suggestProducts(activity, { since, until, home: homedir() }, params);
+		const sort = SUGGEST_SORTS.find((key) => key === args.sort) ?? 'sessions';
+		const draft = suggestProducts(activity, { since, until, home: homedir(), sort }, params);
 		const file = expandPath(args.suggest, process.cwd());
 		// The report sits next to the JSON: `suggest.json` → `suggest.md`.
 		const report = `${file.replace(/\.json$/i, '')}.md`;

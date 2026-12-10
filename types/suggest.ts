@@ -1,11 +1,16 @@
 import type { Params } from './rules';
 
+/** What “busiest first” means in the draft: the count products are sorted by (`--sort`). */
+export type SuggestSort = 'sessions' | 'prompts' | 'files' | 'commits';
+
 /** What `--suggest` needs besides the activity: the window and the folders that never group. */
 export interface SuggestContext {
 	since: string;
 	until: string;
 	/** The home directory: shown as `~`, and never a product's folder. */
 	home: string;
+	/** What products are sorted by; sessions when not given. */
+	sort?: SuggestSort;
 }
 
 /** Why a product was suggested: the numbers and words behind it. */
@@ -46,6 +51,8 @@ export interface Suggestion {
 	note: string;
 	since: string;
 	until: string;
+	/** What products and minor groups are sorted by, busiest first; the other counts break ties. */
+	sort: SuggestSort;
 	/** The suggested clients: each distinct `client` of the products. */
 	clients: { name: string }[];
 	products: SuggestedProduct[];

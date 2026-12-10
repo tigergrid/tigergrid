@@ -263,7 +263,7 @@ flowchart TD
 ```
 
 - **Client.** The first folder below the git root that holds a product's repos, for example `acme` for `~/code/acme/flows`. A folder whose name contains `archive` is never a client, so an archived copy at `~/code/archive/flows` doesn't keep Flows from being acme's; a repo right in the git root has none. Products whose repos sit under different first folders get no client.
-- **Order.** Products and minor groups are listed busiest first: sessions, then commits.
+- **Order.** Products are listed busiest first by the count `--sort` names: `sessions` (the default), `prompts`, `files` (files written) or `commits`; the other counts break ties, in that order. Minor groups have only sessions and commits, so they sort by commits when `commits` is chosen and by sessions otherwise. The draft records the choice as `sort`, and the report's overview marks the column with ↓.
 - **Aliases.** A product's other folder names, and spellings of its name with a weight of 2 or more.
 
 ### Distinctive words
@@ -277,6 +277,7 @@ Each product lists up to 8 words that are frequent in its sessions and rare in o
 | `suggestMinSessions` | 2 sessions | Fewer sessions than this, and too few commits, make a group minor |
 | `suggestMinCommits` | 5 commits | Fewer commits than this, and too few sessions, make a group minor |
 | `suggestJoinPercent` | 33 percent | The share of a group's sessions that must name a busier group for it to join |
+| `--sort` (flag) | `sessions` | What products are sorted by: `sessions`, `prompts`, `files` or `commits` |
 | `genericNames` | `api`, `web`, `app`, `services`, `design`, … | Folder names that group only with their siblings |
 | `containerNames` | `org`, `docs`, `doc`, `notes`, `wiki`, `handbook`, `knowledge`, `research` | Repos that cover several products |
 | `stopWords` | about 110 English words | Left out of distinctive words |
@@ -297,7 +298,7 @@ sequenceDiagram
     U->>L: options
     L-->>U: activity with titles, writes, terms
     Note over U: window = since to until<br/>the last N weeks
-    U->>S: activity, since, until, home, params
+    U->>S: activity, since, until, home, sort, params
     S-->>U: Suggestion
     U->>FS: file.json
     U->>R: Suggestion, generated, version, params

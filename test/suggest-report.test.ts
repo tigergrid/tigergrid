@@ -24,6 +24,7 @@ const draft: Suggestion = {
 	note: 'a draft',
 	since: '2026-11-01',
 	until: '2026-12-31',
+	sort: 'sessions',
 	clients: [{ name: 'acme' }],
 	products: [
 		{ name: 'Flows', client: 'acme', aliases: ['flows', '02.TigerFlows'], paths: ['~/code/acme/flows/**'], evidence },
@@ -58,7 +59,8 @@ describe('suggestionReport', () => {
 		);
 		expect(report).toContain('2 products for 1 client, 1 group not suggested');
 		expect(report).toContain('**All counts cover this window only** (9 weeks; `-w` widens it)');
-		expect(report).toContain('| Sessions in window |');
+		expect(report).toContain('| Sessions in window ↓ |');
+		expect(report).toContain('Sorted by sessions in window, busiest first');
 		expect(report).toContain('| Commits in window |');
 		expect(report).toMatch(/\| +1 \| \[Flows\]\(#1-flows\) +\| acme +\| +3 \| +12 \| +2 \| +4 \| +1 \|/);
 		// A pipe in a name is escaped, and a product without a client shows a dash.

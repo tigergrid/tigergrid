@@ -1,4 +1,4 @@
-import type { SuggestedProduct, Suggestion, SuggestMeta } from '../types/suggest';
+import type { SuggestedProduct, Suggestion, SuggestMeta, SuggestSort } from '../types/suggest';
 import { dayKey, dayKeysBetween } from './days';
 import { cell, code, count, table } from './markdown';
 import { PARAMS, paramNames } from './rules/params';
@@ -7,6 +7,14 @@ import { renderStatement, RULES } from './rules/registry';
 // The `--suggest` draft as a Markdown report, written next to its JSON: an overview table, one
 // section per product with its evidence, what wasn't suggested and why, and the rule that made it.
 // The JSON is what to edit; this is what to read first.
+
+/** Each sort key's overview column. */
+const SORT_COLUMN: Record<SuggestSort, string> = {
+	sessions: 'Sessions in window',
+	prompts: 'Prompts',
+	files: 'Files written',
+	commits: 'Commits in window'
+};
 
 /** How many titles and words a product section shows: the draft's own limit. */
 const PRODUCT_ROWS = 8;
@@ -46,7 +54,7 @@ function header(draft: Suggestion, meta: SuggestMeta): string {
  *
  * @returns the section's Markdown.
  * Called by: suggestionReport.
- * Calls: table, cell, count, plural.
+ * Calls: table, cell, code, count, plural.
  */
 function overview(draft: Suggestion): string {
 	const rows = draft.products.map((product, index) => [
@@ -59,14 +67,16 @@ function overview(draft: Suggestion): string {
 		count(product.evidence.commits),
 		count(product.paths.length)
 	]);
+	// The column the products are sorted by carries an arrow.
+	const columns = (['sessions', 'prompts', 'files', 'commits'] as const).map((key) =>
+		key === draft.sort ? `${SORT_COLUMN[key]} ↓` : SORT_COLUMN[key]
+	);
 	const lines = [
 		'## Overview',
 		'',
-		table(
-			['#', 'Product', 'Client', 'Sessions in window', 'Prompts', 'Files written', 'Commits in window', 'Paths'],
-			[true, false, false, true, true, true, true, true],
-			rows
-		)
+		`Sorted by ${SORT_COLUMN[draft.sort].toLowerCase()}, busiest first; the other counts break ties. \`--sort sessions|prompts|files|commits\` changes it.`,
+		'',
+		table(['#', 'Product', 'Client', ...columns, 'Paths'], [true, false, false, true, true, true, true, true], rows)
 	];
 	if (draft.clients.length) {
 		const clients = draft.clients.map(({ name }) => {

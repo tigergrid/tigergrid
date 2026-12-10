@@ -51,6 +51,7 @@ bun start -i -m tokens -t codex   # the other flags set where it starts
 | `bun run json`    | `out/tigergrid.json`, per-day sessions/prompts/tokens/commits/projects. Flags pass through too.             |
 | `bun run csv`     | `out/tigergrid.csv`, the same window as a table for spreadsheets: [one row per day](#csv). Flags pass through too. |
 | `bun run suggest` | `out/suggest.json`: a [draft of your clients and products](#suggested-products) with the evidence for each, from the last 52 weeks, and `out/suggest.md`, a report of it. Flags pass through too. |
+| `bun run suggest:ever` | The same draft over the last 520 weeks, so long-lived repos show their older commits too. |
 | `bun run md`      | `out/tigergrid.md` and `out/tigergrid.svg`: a [Markdown report](#markdown-report) of the last 52 weeks, with projects, repos, sessions and commits. Flags pass through too. |
 
 #### CSV
@@ -85,7 +86,7 @@ The report counts and links what's on this machine; it doesn't estimate time or 
 
 #### Suggested products
 
-`--suggest <file>` writes a first draft of your clients and products as JSON, guessed from the window's evidence, so you don't start a products list from a blank page. Nothing in your settings changes. Each product comes with its evidence (sessions, prompts, files written, commits, its repos, the titles of its busiest sessions, its most distinctive words, and where its name came from) so you can see why it was suggested before you edit it. Next to the JSON it writes a Markdown report of the same draft (`suggest.json` → `suggest.md`): an overview table of the products, a section per product with its paths and evidence, the groups not suggested and why (with a container's unclaimed folders), and the rule with the parameter values used.
+`--suggest <file>` writes a first draft of your clients and products as JSON, guessed from the window's evidence, so you don't start a products list from a blank page. Nothing in your settings changes. Each product comes with its evidence (sessions, prompts, files written, commits, its repos, the titles of its busiest sessions, its most distinctive words, and where its name came from) so you can see why it was suggested before you edit it. Products are listed busiest first, by sessions in the window; `--sort prompts`, `files` or `commits` sorts them by that count instead, the others breaking ties. Next to the JSON it writes a Markdown report of the same draft (`suggest.json` → `suggest.md`): an overview table of the products, a section per product with its paths and evidence, the groups not suggested and why (with a container's unclaimed folders), and the rule with the parameter values used.
 
 - **Evidence.** A session counts for the repos it wrote files in (Claude Code's `Edit`, `MultiEdit`, `Write` and `NotebookEdit` calls, Codex's `apply_patch`), by share of its writes; one that wrote nothing counts for the folder it ran in. Commits count for their repo. Titles are Claude Code's `ai-title` (a rename beats it) and Codex's thread names; prompt words are counted, never kept.
 - **Grouping.** Repos whose folder names start alike (`flows`, `flows-cloud`, `flows_private`) form one product; a generic name like `api` or `web` groups only with its siblings (`acme/api` and `globex/api` stay apart).

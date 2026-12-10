@@ -1,7 +1,7 @@
 import { basename, dirname, join as joinPath, relative, sep } from 'node:path';
 import type { Activity, Session } from '../types/activity';
 import type { Params } from '../types/rules';
-import type { SuggestContext, SuggestedProduct, Suggestion } from '../types/suggest';
+import type { SuggestContext, SuggestedProduct, SuggestSort, Suggestion } from '../types/suggest';
 import { inside } from './projects';
 import { LISTS } from './rules/dictionaries';
 import { DEFAULT_PARAMS } from './rules/params';
@@ -26,6 +26,9 @@ const CONTAINER = new Set(LISTS.containerNames.items);
 /** How deep below a container its unclaimed folders are listed: `Strategy_26/Notes`. */
 const UNCLAIMED_DEPTH = 2;
 const STOP = new Set(LISTS.stopWords.items);
+
+/** What `--sort` takes, in the order they break ties after the chosen one. */
+export const SUGGEST_SORTS: readonly SuggestSort[] = ['sessions', 'prompts', 'files', 'commits'];
 
 /** A repo, or a folder that holds repos, with the sessions and commits that fell on it. */
 interface Unit {
@@ -483,10 +486,24 @@ export function suggestProducts(
 			}
 		});
 	}
-	const order = (left: { sessions: number; commits: number }, right: { sessions: number; commits: number }) =>
-		right.sessions - left.sessions || right.commits - left.commits;
-	products.sort((left, right) => order(left.evidence, right.evidence));
-	minor.sort(order);
+	// The chosen count first, then the others in SUGGEST_SORTS order. Minor groups have only sessions
+	// and commits, so they sort by commits when asked and by sessions otherwise.
+	const sort = context.sort ?? 'sessions';
+	const keys = [sort, ...SUGGEST_SORTS.filter((key) => key !== sort)];
+	const countOf = (evidence: SuggestedProduct['evidence'], key: SuggestSort) =>
+		key === 'files' ? evidence.writes : evidence[key];
+	products.sort((left, right) => {
+		for (const key of keys) {
+			const difference = countOf(right.evidence, key) - countOf(left.evidence, key);
+			if (difference) return difference;
+		}
+		return left.name.localeCompare(right.name);
+	});
+	minor.sort((left, right) =>
+		sort === 'commits'
+			? right.commits - left.commits || right.sessions - left.sessions
+			: right.sessions - left.sessions || right.commits - left.commits
+	);
 	const clientNames = new Set(
 		products.map((product) => product.client).filter((name): name is string => Boolean(name))
 	);
@@ -494,6 +511,7 @@ export function suggestProducts(
 		note: 'A draft by tigergrid --suggest, guessed from your repos, titles and prompts: edit the names, paths and clients. "evidence" and "minor" are for reading only. The settings file does not read clients and products yet.',
 		since,
 		until,
+		sort,
 		clients: [...clientNames].sort().map((name) => ({ name })),
 		products,
 		minor

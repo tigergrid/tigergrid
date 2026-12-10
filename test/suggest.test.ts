@@ -154,6 +154,24 @@ describe('suggestProducts', () => {
 		expect(draft.products[0]?.name).toBe('TigerGrid');
 	});
 
+	test('products sort by the chosen count, the others breaking ties', () => {
+		expect(draft.sort).toBe('sessions');
+		const byCommits = suggestProducts(machine(), {
+			since: '2026-11-01',
+			until: '2026-12-31',
+			home: HOME,
+			sort: 'commits'
+		});
+		expect(byCommits.sort).toBe('commits');
+		const commits = byCommits.products.map((entry) => entry.evidence.commits);
+		expect(commits).toEqual([...commits].sort((left, right) => right - left));
+		const byFiles = suggestProducts(machine(), { since: '2026-11-01', until: '2026-12-31', home: HOME, sort: 'files' });
+		const files = byFiles.products.map((entry) => entry.evidence.writes);
+		expect(files).toEqual([...files].sort((left, right) => right - left));
+		// The fixture's busiest product by sessions is not its busiest by commits.
+		expect(byCommits.products[0]?.name).not.toBe(draft.products[0]?.name);
+	});
+
 	test('a higher join share keeps hq apart', () => {
 		const strict = suggestProducts(
 			machine(),
