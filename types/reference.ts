@@ -24,5 +24,7 @@ export interface Reference {
 	sources: SourceContract[];
 	/** Codex's import ledger, a JSON file checked on its own. */
 	codexLedger: RecordContract;
+	/** Codex's thread index, a JSONL file checked on its own. */
+	codexIndex: RecordContract;
 	git: { log: GitCommandContract; shortstat: GitCommandContract };
 }

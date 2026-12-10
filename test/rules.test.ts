@@ -74,7 +74,15 @@ describe('the registry', () => {
 
 describe('params', () => {
 	test('the defaults, with overrides on top', () => {
-		expect(DEFAULT_PARAMS).toEqual({ gapMinutes: 30, graceMinutes: 30, repoScanDepth: 4, shortIdLength: 8 });
+		expect(DEFAULT_PARAMS).toEqual({
+			gapMinutes: 30,
+			graceMinutes: 30,
+			repoScanDepth: 4,
+			shortIdLength: 8,
+			suggestMinSessions: 2,
+			suggestMinCommits: 5,
+			suggestJoinPercent: 33
+		});
 		expect(resolveParams({ gapMinutes: 45 })).toEqual({ ...DEFAULT_PARAMS, gapMinutes: 45 });
 		expect(resolveParams()).toEqual({ ...DEFAULT_PARAMS });
 	});
@@ -92,9 +100,11 @@ describe('rendering', () => {
 		expect(renderStatement(ai, DEFAULT_PARAMS)).toContain('`codex` or `cursor`.');
 	});
 
-	test('the report prints every rule and the parameters it was made with', () => {
+	test('the report prints every rule of its own and the parameters it was made with', () => {
 		const text = markdownReport(days, machineReport(), { ...META, params: resolveParams({ gapMinutes: 45 }) });
-		for (const rule of RULES) expect(text).toContain(`- **${rule.title}**: `);
+		for (const rule of RULES.filter((entry) => !entry.command)) expect(text).toContain(`- **${rule.title}**: `);
+		expect(text).not.toContain('Suggested products');
+		expect(text).not.toContain('suggestJoinPercent');
 		expect(text).toContain('unless 45 minutes pass without one');
 		expect(text).toContain('`gapMinutes` 45 minutes (settings file; default 30) · `graceMinutes` 30 minutes ·');
 		expect(text).not.toMatch(/\{\w+\}/);

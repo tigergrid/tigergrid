@@ -90,6 +90,12 @@ export const CLAUDE_CONTRACT: SourceContract = {
 					types: ['string'],
 					required: true,
 					meaning: 'A block’s kind: `text` makes a prompt, unless a `tool_result` block comes with it.'
+				},
+				{
+					path: 'message.content[].text',
+					types: ['string'],
+					required: false,
+					meaning: 'A text block’s text: a prompt’s words are counted, never kept.'
 				}
 			]
 		},
@@ -124,7 +130,53 @@ export const CLAUDE_CONTRACT: SourceContract = {
 					required: true,
 					meaning: 'Input tokens written to the cache: fresh, so counted.'
 				},
-				{ path: 'message.usage.output_tokens', types: ['number'], required: true, meaning: 'Output tokens.' }
+				{ path: 'message.usage.output_tokens', types: ['number'], required: true, meaning: 'Output tokens.' },
+				{
+					path: 'message.content',
+					types: ['array'],
+					required: false,
+					meaning: 'The response’s blocks; each line of a split response carries its own.'
+				},
+				{
+					path: 'message.content[].type',
+					types: ['string'],
+					required: true,
+					meaning: 'A block’s kind: `tool_use` blocks are tool calls.'
+				},
+				{
+					path: 'message.content[].name',
+					types: ['string'],
+					required: false,
+					meaning: 'The tool a `tool_use` block calls; a write tool’s path counts as written (rule session.writes).'
+				},
+				{
+					path: 'message.content[].input.file_path',
+					types: ['string'],
+					required: false,
+					meaning: 'The absolute path an `Edit`, `MultiEdit` or `Write` call writes.'
+				},
+				{
+					path: 'message.content[].input.notebook_path',
+					types: ['string'],
+					required: false,
+					meaning: 'The absolute path a `NotebookEdit` call writes.'
+				}
+			]
+		},
+		{
+			kind: 'ai-title',
+			use: 'The title Claude Code generated for the session (rule session.title). No timestamp: it applies to the session whenever that ran.',
+			fields: [
+				{ path: 'sessionId', types: ['string'], required: true, meaning: 'The session it names.' },
+				{ path: 'aiTitle', types: ['string'], required: true, meaning: 'The title; the last one wins.' }
+			]
+		},
+		{
+			kind: 'custom-title',
+			use: 'The title a person gave the session by renaming it: beats the generated one (rule session.title).',
+			fields: [
+				{ path: 'sessionId', types: ['string'], required: true, meaning: 'The session it names.' },
+				{ path: 'customTitle', types: ['string'], required: true, meaning: 'The title; the last one wins.' }
 			]
 		}
 	],
@@ -132,8 +184,6 @@ export const CLAUDE_CONTRACT: SourceContract = {
 		'attachment',
 		'system',
 		'summary',
-		'ai-title',
-		'custom-title',
 		'last-prompt',
 		'agent-name',
 		'queue-operation',

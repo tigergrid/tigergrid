@@ -50,6 +50,7 @@ bun start -i -m tokens -t codex   # the other flags set where it starts
 | `bun run svg:combined` | `out/tigergrid-combined.svg`, 53 weeks of agent sessions, commits and AI-assisted commits as one [combined graph](#combined-graphs). Extra flags pass through; a `-m` list replaces the three: `bun run svg:combined -m prompts,ai` |
 | `bun run json`    | `out/tigergrid.json`, per-day sessions/prompts/tokens/commits/projects. Flags pass through too.             |
 | `bun run csv`     | `out/tigergrid.csv`, the same window as a table for spreadsheets: [one row per day](#csv). Flags pass through too. |
+| `bun run suggest` | `out/suggest.json`: a [draft of your clients and products](#suggested-products) with the evidence for each, from the last 52 weeks. Flags pass through too. |
 | `bun run md`      | `out/tigergrid.md` and `out/tigergrid.svg`: a [Markdown report](#markdown-report) of the last 52 weeks, with projects, repos, sessions and commits. Flags pass through too. |
 
 #### CSV
@@ -82,6 +83,16 @@ The report links what the other exports only count:
 
 The report counts and links what's on this machine; it doesn't estimate time or effort. Line counts need one more `git log --shortstat` pass over the window's repos, which the other outputs skip because it makes git about ten times slower (around a second on a machine with 77 repos). The report names folders, branches and commit subjects, so read it before you share it. How the report is assembled, with diagrams: [docs/REPORT.md](docs/REPORT.md).
 
+#### Suggested products
+
+`--suggest <file>` writes a first draft of your clients and products as JSON, guessed from the window's evidence, so you don't start a products list from a blank page. Nothing in your settings changes. Each product comes with its evidence (sessions, prompts, files written, commits, its repos, the titles of its busiest sessions, its most distinctive words, and where its name came from) so you can see why it was suggested before you edit it.
+
+- **Evidence.** A session counts for the repos it wrote files in (Claude Code's `Edit`, `MultiEdit`, `Write` and `NotebookEdit` calls, Codex's `apply_patch`), by share of its writes; one that wrote nothing counts for the folder it ran in. Commits count for their repo. Titles are Claude Code's `ai-title` (a rename beats it) and Codex's thread names; prompt words are counted, never kept.
+- **Grouping.** Repos whose folder names start alike (`flows`, `flows-cloud`, `flows_private`) form one product. A generic name like `org` or `docs` groups only with its siblings and gets its client in front (`Acme org`). A folder joins the repos it holds when one name contains the other (`TigerGrid` holds `grid`), and a product joins a busier one when a third of its sessions name it.
+- **Names and clients.** A product is named after the spelling its titles and prompts use, CamelCase first (`TigerGrid` over `tigergrid`); without one, after its folder. Its client is the first folder below the git root that holds its repos (`~/develop/acme/api` → `acme`), archive folders aside. Products with fewer than 2 sessions and 5 commits, and folders that hold several products, are listed as `minor`.
+
+The thresholds are rule parameters (`suggestMinSessions`, `suggestMinCommits`, `suggestJoinPercent`); the full rule is `suggest.product` in [`src/rules/registry.ts`](src/rules/registry.ts). The draft names your folders, repos and session titles, so read it before you share it. The settings file doesn't read clients and products yet; the draft is the starting point for them.
+
 SVGs follow the viewer's `prefers-color-scheme`. Each metric has its own colour: lime (prompts), blue (sessions), violet (tokens), mint (commits), rose (AI-assisted commits). Light ramps run from pastel tag fills to saturated tag text; dark ramps go from dim tints to neon on a near-black card. Colours live in `PALETTES` / `THEME` in `src/grid.ts`.
 
 ### Config file
@@ -102,7 +113,7 @@ Paths may start with `~` for your home directory; a relative path is relative to
 
 **Transcripts in more than one place.** `claudeDir` and `codexDir` take a list, so you can count sessions kept on another partition too, such as another system's home: `"claudeDir": ["~/.claude/projects", "/mnt/data/home/you/.claude/projects"]`. A single path without the list still works. A transcript at the same path in two of the folders, a copy, counts once, from the first folder listed. A folder that doesn't exist, such as a partition that isn't mounted, is skipped.
 
-**Rule parameters.** `"rules": {"params": {"gapMinutes": 45}}` changes a number the report's rules use; the others keep their defaults. The parameters are `gapMinutes` (the longest quiet gap within one sitting, default 30), `graceMinutes` (how long after a sitting a commit still counts as made during it, 30), `repoScanDepth` (how many folders deep the repo search goes, 4) and `shortIdLength` (session id characters printed, 8). Each must be a whole number no smaller than its minimum, and the report prints the values it used.
+**Rule parameters.** `"rules": {"params": {"gapMinutes": 45}}` changes a number the report's rules use; the others keep their defaults. The parameters are `gapMinutes` (the longest quiet gap within one sitting, default 30), `graceMinutes` (how long after a sitting a commit still counts as made during it, 30), `repoScanDepth` (how many folders deep the repo search goes, 4), `shortIdLength` (session id characters printed, 8), and for [`--suggest`](#suggested-products) `suggestMinSessions` (2), `suggestMinCommits` (5) and `suggestJoinPercent` (33). Each must be a whole number no smaller than its minimum, and the report prints the values it used.
 
 The file has to be valid JSON (no comments, no trailing commas). A missing default file is fine; anything else wrong with it, such as broken JSON, an unknown key, an empty list or a value of the wrong type, stops the run with an error naming the file and the key. So does a `--config` file that doesn't exist.
 

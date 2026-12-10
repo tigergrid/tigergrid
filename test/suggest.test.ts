@@ -1,0 +1,146 @@
+import { describe, expect, test } from 'bun:test';
+import type { Activity, Commit, Session } from '../types/activity';
+import { emptyActivity } from '../src/activity';
+import { DEFAULT_PARAMS } from '../src/rules/params';
+import { patchedPaths } from '../src/sources/codex';
+import { stemOf, suggestProducts } from '../src/suggest';
+
+// --suggest drafts products from evidence (rule suggest.product). A small fictional machine: one
+// client folder with two flows repos and an org repo, a second client with its own org repo, a
+// TigerGrid folder holding grid and hq, a one-commit experiment, and a session in ~/Downloads.
+
+const HOME = '/home/dev';
+const CODE = `${HOME}/code`;
+const DAY = '2026-12-01';
+
+let ids = 0;
+/** A session on DAY in `folder`, with its title, prompt words and written files. */
+function session(folder: string, options: { title?: string; words?: string[]; writes?: string[] } = {}): Session {
+	ids++;
+	const terms = new Map<string, number>();
+	for (const word of options.words ?? []) terms.set(word, (terms.get(word) ?? 0) + 1);
+	return {
+		id: `s${ids}`,
+		tool: 'claude',
+		folder,
+		branches: new Set(),
+		first: `${DAY}T09:00:00Z`,
+		last: `${DAY}T10:00:00Z`,
+		times: [],
+		days: new Map([[DAY, { prompts: 3, tokens: 100, models: new Map() }]]),
+		title: options.title,
+		writes: new Map((options.writes ?? []).map((path) => [path, 1])),
+		terms
+	};
+}
+
+/** `count` commits in `repo` on DAY. */
+const commits = (repo: string, count: number): Commit[] =>
+	Array.from({ length: count }, (_, index) => ({
+		hash: `${repo}-${index}`,
+		repo,
+		time: `${DAY}T09:30:00Z`,
+		day: DAY,
+		subject: 'work',
+		ai: false,
+		issues: []
+	}));
+
+function machine(): Activity {
+	const activity = emptyActivity();
+	activity.roots = [CODE];
+	activity.repos = [
+		`${CODE}/acme/flows`,
+		`${CODE}/acme/flows-cloud`,
+		`${CODE}/acme/org`,
+		`${CODE}/globex/org`,
+		`${CODE}/TigerGrid/grid`,
+		`${CODE}/TigerGrid/hq`,
+		`${CODE}/scratch`
+	];
+	const sessions = [
+		session(`${CODE}/acme/flows`, { title: 'Flows DB migration', writes: [`${CODE}/acme/flows/src/db.ts`] }),
+		session(`${CODE}/acme/flows-cloud`, { title: 'Deploy flows cloud', words: ['flows', 'deploy'] }),
+		session(`${CODE}/acme/org`, { title: 'Roadmap review', writes: [`${CODE}/acme/org/plan.md`] }),
+		session(`${CODE}/acme/org`, { title: 'Hiring plan' }),
+		session(`${CODE}/TigerGrid`, { title: 'TigerGrid docs site', words: ['TigerGrid', 'tigergrid'] }),
+		session(`${CODE}/TigerGrid/grid`, { title: 'Grid CLI flags', writes: [`${CODE}/TigerGrid/grid/src/cli.ts`] }),
+		// hq's sessions: half of them name TigerGrid, though the folder says hq.
+		session(`${CODE}/TigerGrid/hq`, { title: 'TigerGrid eval sweep', words: ['TigerGrid'] }),
+		session(`${CODE}/TigerGrid/hq`, { title: 'Cascade ranking', words: ['cascade'] }),
+		session(`${HOME}/Downloads`, { title: 'Upgrade system' })
+	];
+	for (const entry of sessions) activity.sessions.set(`claude:${entry.id}`, entry);
+	activity.commits = [
+		...commits(`${CODE}/acme/flows`, 4),
+		...commits(`${CODE}/globex/org`, 6),
+		...commits(`${CODE}/TigerGrid/grid`, 3),
+		...commits(`${CODE}/scratch`, 1)
+	];
+	return activity;
+}
+
+const draft = suggestProducts(machine(), { since: '2026-11-01', until: '2026-12-31', home: HOME });
+const product = (name: string) => draft.products.find((entry) => entry.name === name);
+
+describe('stemOf', () => {
+	test('the first telling part of a folder name', () => {
+		expect(stemOf('flows-cloud')).toBe('flows');
+		expect(stemOf('flows_private')).toBe('flows');
+		expect(stemOf('ai-citations')).toBe('citations');
+		expect(stemOf('OLD_steps')).toBe('steps');
+		expect(stemOf('grid')).toBe('grid');
+	});
+});
+
+describe('suggestProducts', () => {
+	test('repos whose names start alike are one product, named as its titles spell it', () => {
+		const flows = product('Flows');
+		expect(flows?.paths).toEqual(['~/code/acme/flows-cloud/**', '~/code/acme/flows/**']);
+		expect(flows?.client).toBe('acme');
+		expect(flows?.evidence).toMatchObject({ sessions: 2, commits: 4, writes: 1 });
+	});
+
+	test('a generic folder name stays with its client and carries its name', () => {
+		expect(product('acme org')?.paths).toEqual(['~/code/acme/org/**']);
+		expect(product('globex org')?.paths).toEqual(['~/code/globex/org/**']);
+	});
+
+	test('a folder takes in the repos it holds when the names agree; sessions naming it join it', () => {
+		const grid = product('TigerGrid');
+		expect(grid?.paths).toEqual(['~/code/TigerGrid/**', '~/code/TigerGrid/grid/**', '~/code/TigerGrid/hq/**']);
+		expect(grid?.client).toBe('TigerGrid');
+		expect(grid?.evidence.merged.some((line) => line.startsWith('hq (50% of its sessions name'))).toBe(true);
+		expect(grid?.evidence.titles).toContain('Cascade ranking');
+	});
+
+	test('little evidence is minor; a session outside the workspace counts nowhere', () => {
+		expect(draft.minor).toEqual([
+			{ name: 'scratch', paths: ['~/code/scratch/**'], sessions: 0, commits: 1, why: 'too little evidence' }
+		]);
+		expect(draft.products.flatMap((entry) => entry.evidence.titles)).not.toContain('Upgrade system');
+	});
+
+	test('clients are the products’ first folders; the busiest product comes first', () => {
+		expect(draft.clients).toEqual([{ name: 'TigerGrid' }, { name: 'acme' }, { name: 'globex' }]);
+		expect(draft.products[0]?.name).toBe('TigerGrid');
+	});
+
+	test('a higher join share keeps hq apart', () => {
+		const strict = suggestProducts(
+			machine(),
+			{ since: '2026-11-01', until: '2026-12-31', home: HOME },
+			{ ...DEFAULT_PARAMS, suggestJoinPercent: 100, suggestMinSessions: 1 }
+		);
+		expect(strict.products.map((entry) => entry.name)).toContain('hq');
+	});
+});
+
+describe('patchedPaths', () => {
+	test('a patch, and a patch quoted inside code; relative paths from the folder', () => {
+		const patch = '*** Begin Patch\n*** Update File: src/a.ts\n*** Move to: src/b.ts\n*** Delete File: /x/c.ts\n';
+		expect(patchedPaths(patch, '/repo')).toEqual(['/repo/src/a.ts', '/repo/src/b.ts', '/x/c.ts']);
+		const code = 'text(await tools.apply_patch("*** Begin Patch\\n*** Add File: /repo/d.md\\n+# D\\n"))';
+		expect(patchedPaths(code, '/repo')).toEqual(['/repo/d.md']);
+	});
+});

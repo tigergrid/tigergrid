@@ -1,0 +1,410 @@
+import { basename, dirname, relative, sep } from 'node:path';
+import type { Activity, Session } from '../types/activity';
+import type { Params } from '../types/rules';
+import type { SuggestContext, SuggestedProduct, Suggestion } from '../types/suggest';
+import { inside } from './projects';
+import { LISTS } from './rules/dictionaries';
+import { DEFAULT_PARAMS } from './rules/params';
+import { wordsOf } from './terms';
+
+// `--suggest`: a first draft of the settings file's clients and products, from the evidence the
+// loaders keep — the files sessions wrote, the folders they ran in, commits, titles and prompt
+// words. Nothing here decides anything: it writes a draft with its evidence for a person to edit.
+
+/** A title says more about a session than one prompt word does. */
+const TITLE_WEIGHT = 3;
+
+/** How many titles and distinctive words a product's evidence lists. */
+const SHOWN = 8;
+
+/** Leading folder-name parts that say nothing about the product: `OLD_steps` is `steps`. */
+const STEM_SKIP = new Set(['old', 'new', 'tmp', 'temp', 'test', 'tests', 'legacy', 'private', 'copy', 'backup']);
+
+const GENERIC = new Set(LISTS.genericNames.items);
+const STOP = new Set(LISTS.stopWords.items);
+
+/** A repo, or a folder that holds repos, with the sessions and commits that fell on it. */
+interface Unit {
+	path: string;
+	/** Session → the share of its evidence that fell here (0–1). */
+	sessions: Map<Session, number>;
+	writes: number;
+	commits: number;
+}
+
+/** Units under one name: a product in the making. */
+interface Group {
+	stem: string;
+	units: Unit[];
+	name: string;
+	named: string;
+	merged: string[];
+}
+
+/**
+ * The part of a folder name that names its product: lower case, the first part (split at `-`,
+ * `_`, `.`) of three letters or more that isn't like `old` (`flows-cloud` is `flows`,
+ * `ai-citations` is `citations`, `OLD_steps` is `steps`).
+ *
+ * @returns the stem; the whole name lower-cased when no part qualifies.
+ * Called by: suggestProducts, tests.
+ * Calls: nothing.
+ */
+export function stemOf(folder: string): string {
+	const parts = folder.toLowerCase().split(/[-_.\s]+/);
+	return parts.find((part) => part.length >= 3 && !STEM_SKIP.has(part)) ?? folder.toLowerCase();
+}
+
+/** A word compared without case or separators: `TigerGrid`, `tigergrid` and `tiger-grid` are one. */
+const norm = (word: string): string => word.toLowerCase().replace(/[-_]/g, '');
+
+/** How strongly a spelling looks like a name: CamelCase over Capitalised over lower case. */
+const casing = (word: string): number => {
+	if (/[A-Z]/.test(word.slice(1))) return 3;
+	return /^[A-Z]/.test(word) ? 2 : 1;
+};
+
+/**
+ * Add up a map's values.
+ *
+ * @returns the sum.
+ * Called by: suggestProducts and its helpers.
+ * Calls: nothing.
+ */
+const total = <K>(counts: Map<K, number>): number => [...counts.values()].reduce((sum, count) => sum + count, 0);
+
+/**
+ * A session's prompts over all its days.
+ *
+ * @returns the count.
+ * Called by: suggestProducts.
+ * Calls: nothing.
+ */
+const promptsOf = (session: Session): number => [...session.days.values()].reduce((sum, day) => sum + day.prompts, 0);
+
+/**
+ * A group's sessions with their shares summed over its units.
+ *
+ * @returns session → the share of it that falls in the group.
+ * Called by: suggestProducts and its helpers.
+ * Calls: nothing.
+ */
+function sessionsOf(group: Group): Map<Session, number> {
+	const sessions = new Map<Session, number>();
+	for (const unit of group.units) {
+		for (const [session, share] of unit.sessions) sessions.set(session, (sessions.get(session) ?? 0) + share);
+	}
+	return sessions;
+}
+
+/**
+ * A group's words, weighted by each session's share: a prompt word once, a title word three times.
+ *
+ * @returns word (case kept) → weight.
+ * Called by: suggestProducts, nameOf.
+ * Calls: sessionsOf, wordsOf.
+ */
+function termsOf(group: Group): Map<string, number> {
+	const terms = new Map<string, number>();
+	const add = (word: string, weight: number) => terms.set(word, (terms.get(word) ?? 0) + weight);
+	for (const [session, share] of sessionsOf(group)) {
+		for (const [word, count] of session.terms) add(word, count * share);
+		for (const word of wordsOf(session.title ?? '')) add(word, TITLE_WEIGHT * share);
+	}
+	return terms;
+}
+
+/**
+ * The share of a group's sessions whose title or prompts use `word`, in any spelling.
+ *
+ * @returns 0–1; 0 for a group without sessions.
+ * Called by: suggestProducts.
+ * Calls: sessionsOf, wordsOf, norm.
+ */
+function presence(group: Group, word: string): number {
+	const sessions = [...sessionsOf(group).keys()];
+	if (!sessions.length) return 0;
+	const wanted = norm(word);
+	const uses = (session: Session) =>
+		[...session.terms.keys(), ...wordsOf(session.title ?? '')].some((term) => norm(term) === wanted);
+	return sessions.filter(uses).length / sessions.length;
+}
+
+/**
+ * Name a group after its stem: the word its titles and prompts use most whose spelling-free form
+ * is the stem or contains it (`TigerGrid` for `grid` only if used about as often), written the
+ * way it is most often written, CamelCase first; else its busiest folder's name.
+ *
+ * @returns the name and where it came from.
+ * Called by: suggestProducts.
+ * Calls: termsOf, norm, casing, total, basename.
+ */
+function nameOf(group: Group): { name: string; named: string } {
+	const stem = group.stem.replace(/[-_]/g, '');
+	const forms = new Map<string, Map<string, number>>();
+	for (const [word, weight] of termsOf(group)) {
+		const key = norm(word);
+		if (key !== stem && !(stem.length >= 3 && key.includes(stem))) continue;
+		const spellings = forms.get(key) ?? new Map<string, number>();
+		spellings.set(word, (spellings.get(word) ?? 0) + weight);
+		forms.set(key, spellings);
+	}
+	const best = [...forms]
+		.map(([key, spellings]) => ({ key, weight: total(spellings), spellings }))
+		.filter(({ weight }) => weight >= 1)
+		// A longer name holding the stem wins when it is used at least half as often as the stem.
+		.sort((left, right) => right.weight * right.key.length ** 0.5 - left.weight * left.key.length ** 0.5)[0];
+	if (best) {
+		// A name is written as a name: CamelCase over Capitalised over lower case, then the most used.
+		const spelling = [...best.spellings]
+			.filter(([, weight]) => weight >= 1)
+			.sort((left, right) => casing(right[0]) - casing(left[0]) || right[1] - left[1])[0]![0];
+		return { name: spelling, named: `“${spelling}” in titles and prompts (weight ${best.weight.toFixed(0)})` };
+	}
+	// The folder named like the stem, else the shortest name: `flows` over `flows_private`.
+	const folders = [...new Set(group.units.map((unit) => basename(unit.path)))];
+	const folder =
+		folders.find((name) => name.toLowerCase() === group.stem) ??
+		folders.sort((left, right) => left.length - right.length)[0];
+	return { name: folder ?? group.stem, named: 'its folder’s name' };
+}
+
+/**
+ * Suggest clients and products from the window's evidence (rule suggest.product):
+ * 1. A session's evidence falls on the repos it wrote files in, by share of its writes (a write
+ *    outside any repo counts for the session's folder when it is inside it); one that wrote none
+ *    counts for its folder: its innermost repo, else the folder itself when it holds repos or lies
+ *    below a scan root (a workspace, even one that is gone). Each commit counts for its repo.
+ * 2. Repos and folders whose names have the same stem form one group; a generic name (`org`,
+ *    `docs`) groups only with its siblings.
+ * 3. Each group is named after its stem (nameOf).
+ * 4. Groups with the same name join, unless the name is generic; a folder's group takes in the groups of the repos it holds
+ *    when one name contains the other (`TigerGrid` holds `grid`); then a group joins a busier one
+ *    when `suggestJoinPercent` of its sessions name it.
+ * 5. A group with fewer than `suggestMinSessions` sessions and `suggestMinCommits` commits, or a
+ *    folder holding the repos of two or more other groups (an organisation), is listed as minor.
+ *    A product's client is the first folder below the scan root that holds its repos, when they
+ *    share one that isn't an archive; a generic name gets its client in front (`Acme org`).
+ *
+ * Implements rule: suggest.product
+ *
+ * @returns the draft, busiest product first.
+ * Called by: cli (`--suggest`), tests.
+ * Calls: inside, stemOf, nameOf, termsOf, presence, sessionsOf, promptsOf, total, norm, relative, dirname, basename.
+ */
+export function suggestProducts(
+	activity: Activity,
+	context: SuggestContext,
+	params: Params = DEFAULT_PARAMS
+): Suggestion {
+	const { since, until, home } = context;
+	const repos = [...activity.repos].sort((left, right) => right.length - left.length);
+	const repoOf = (path: string) => repos.find((repo) => inside(path, repo));
+	const holdsRepos = (folder: string) => repos.some((repo) => repo !== folder && inside(repo, folder));
+	// A folder below a scan root is a workspace, even one that is no longer a repo or is gone.
+	const inWorkspace = (folder: string) => activity.roots.some((root) => root !== folder && inside(folder, root));
+	const tilde = (path: string) => (inside(path, home) ? `~/${relative(home, path)}` : path);
+
+	// 1. Evidence onto repos and folders.
+	const units = new Map<string, Unit>();
+	const unitAt = (path: string) => {
+		let unit = units.get(path);
+		if (!unit) {
+			unit = { path, sessions: new Map(), writes: 0, commits: 0 };
+			units.set(path, unit);
+		}
+		return unit;
+	};
+	for (const session of activity.sessions.values()) {
+		if (![...session.days.keys()].some((key) => key >= since && key <= until)) continue;
+		const folder = session.folder;
+		const ownFolder = folder && folder !== home && inWorkspace(folder) ? folder : undefined;
+		const byRepo = new Map<string, number>();
+		for (const [path, count] of session.writes) {
+			const repo = repoOf(path) ?? (ownFolder && inside(path, ownFolder) ? ownFolder : undefined);
+			if (repo) byRepo.set(repo, (byRepo.get(repo) ?? 0) + count);
+		}
+		const written = total(byRepo);
+		if (written > 0) {
+			for (const [repo, count] of byRepo) {
+				const unit = unitAt(repo);
+				unit.sessions.set(session, count / written);
+				unit.writes += count;
+			}
+			continue;
+		}
+		if (!folder || folder === home || inside(home, folder)) continue;
+		const place = repoOf(folder) ?? (holdsRepos(folder) || inWorkspace(folder) ? folder : undefined);
+		if (place) unitAt(place).sessions.set(session, 1);
+	}
+	for (const commit of activity.commits) {
+		if (commit.day >= since && commit.day <= until) unitAt(commit.repo).commits++;
+	}
+
+	// 2. One group per stem; a generic name only with its siblings.
+	const byStem = new Map<string, Group>();
+	for (const unit of units.values()) {
+		const stem = stemOf(basename(unit.path));
+		const key = GENERIC.has(stem) ? `${dirname(unit.path)}${sep}${stem}` : stem;
+		const group = byStem.get(key) ?? { stem, units: [], name: '', named: '', merged: [] };
+		group.units.push(unit);
+		byStem.set(key, group);
+	}
+	let groups = [...byStem.values()];
+	// 3. Names.
+	for (const group of groups) Object.assign(group, nameOf(group));
+
+	// 4. Joins.
+	const commitsOf = (group: Group) => group.units.reduce((sum, unit) => sum + unit.commits, 0);
+	const busyness = (group: Group) => sessionsOf(group).size * 10 + commitsOf(group);
+	const join = (into: Group, from: Group, why: string) => {
+		into.units.push(...from.units);
+		into.merged.push(`${from.name} (${why})`, ...from.merged);
+		groups = groups.filter((group) => group !== from);
+	};
+	for (const group of [...groups].sort((left, right) => busyness(right) - busyness(left))) {
+		if (!groups.includes(group)) continue;
+		if (GENERIC.has(norm(group.name))) continue;
+		for (const other of groups.filter((entry) => entry !== group && norm(entry.name) === norm(group.name))) {
+			join(group, other, 'same name');
+		}
+	}
+	for (const group of [...groups]) {
+		if (!groups.includes(group)) continue;
+		const held = groups.filter(
+			(other) =>
+				other !== group &&
+				other.units.every((unit) =>
+					group.units.some((mine) => mine.path !== unit.path && inside(unit.path, mine.path))
+				) &&
+				(norm(group.name).includes(norm(other.name)) || norm(other.name).includes(norm(group.name)))
+		);
+		for (const other of held) {
+			join(group, other, `its repos are in ${group.name}’s folder`);
+			if (norm(other.name).length > norm(group.name).length) Object.assign(group, { name: other.name });
+		}
+		if (held.length) Object.assign(group, nameOf({ ...group, stem: norm(group.name) }));
+	}
+	const joinShare = params.suggestJoinPercent / 100;
+	for (const group of [...groups].sort((left, right) => busyness(left) - busyness(right))) {
+		if (!groups.includes(group) || sessionsOf(group).size === 0) continue;
+		const target = groups
+			.filter((other) => other !== group && norm(other.name).length >= 4 && busyness(other) > busyness(group))
+			.map((other) => ({ other, share: presence(group, other.name) }))
+			.filter(({ share }) => share >= joinShare && share > presence(group, group.name))
+			.sort((left, right) => right.share - left.share)[0];
+		if (target) {
+			join(target.other, group, `${Math.round(target.share * 100)}% of its sessions name “${target.other.name}”`);
+		}
+	}
+
+	// Distinctive words: weight × log(groups with words / groups that use the word).
+	const termMaps = new Map(groups.map((group) => [group, termsOf(group)]));
+	const df = new Map<string, number>();
+	for (const terms of termMaps.values()) {
+		for (const key of new Set([...terms.keys()].map(norm))) df.set(key, (df.get(key) ?? 0) + 1);
+	}
+	const withTerms = [...termMaps.values()].filter((terms) => terms.size > 0).length;
+	const distinctive = (terms: Map<string, number>): string[] => {
+		const seen = new Set<string>();
+		return [...terms]
+			.filter(([word]) => word.length >= 4 && !STOP.has(word.toLowerCase()))
+			.map(([word, weight]) => ({ word, score: weight * Math.log(withTerms / (df.get(norm(word)) ?? 1)) }))
+			.filter(({ score }) => score > 0)
+			.sort((left, right) => right.score - left.score)
+			.filter(({ word }) => !seen.has(norm(word)) && Boolean(seen.add(norm(word))))
+			.slice(0, SHOWN)
+			.map(({ word }) => word);
+	};
+
+	// 5. Products, minor groups and clients.
+	// The first folder below the scan root, unless the repo sits right in the root or it's an archive.
+	const clientOf = (path: string): string | undefined => {
+		const root = activity.roots.filter((dir) => inside(path, dir)).sort((left, right) => right.length - left.length)[0];
+		if (!root) return undefined;
+		const first = relative(root, path).split(sep)[0];
+		return first && first !== relative(root, path) && !/archive/i.test(first) ? first : undefined;
+	};
+	const clientsOf = (group: Group) =>
+		new Set(group.units.map((unit) => clientOf(unit.path)).filter((name): name is string => Boolean(name)));
+	// A folder that holds the repos of two or more other groups is an organisation, not a product.
+	const holdsProducts = (group: Group) =>
+		group.units.every(
+			(unit) =>
+				groups.filter((other) => other !== group && other.units.some((theirs) => inside(theirs.path, unit.path)))
+					.length >= 2
+		);
+	const products: SuggestedProduct[] = [];
+	const minor: Suggestion['minor'] = [];
+	for (const group of groups) {
+		const sessions = sessionsOf(group);
+		const commits = commitsOf(group);
+		const paths = [...new Set(group.units.map((unit) => `${tilde(unit.path)}/**`))].sort();
+		if (holdsProducts(group)) {
+			minor.push({ name: group.name, paths, sessions: sessions.size, commits, why: 'holds several products' });
+			continue;
+		}
+		if (sessions.size < params.suggestMinSessions && commits < params.suggestMinCommits) {
+			minor.push({ name: group.name, paths, sessions: sessions.size, commits, why: 'too little evidence' });
+			continue;
+		}
+		const terms = termMaps.get(group) ?? new Map<string, number>();
+		const titles = [
+			...new Set(
+				[...sessions.keys()]
+					.sort((left, right) => promptsOf(right) - promptsOf(left))
+					.map((session) => session.title)
+					.filter((title): title is string => Boolean(title))
+			)
+		].slice(0, SHOWN);
+		const clients = clientsOf(group);
+		const client = clients.size === 1 ? [...clients][0] : undefined;
+		// `org` alone names nothing: `Lemontiger org`.
+		const name = GENERIC.has(norm(group.name)) && client ? `${client} ${group.name}` : group.name;
+		const aliases = [
+			...new Set([
+				...group.units.map((unit) => basename(unit.path)),
+				...[...terms.keys()].filter((word) => norm(word) === norm(group.name) && (terms.get(word) ?? 0) >= 2)
+			])
+		].filter((alias) => alias !== name);
+		products.push({
+			name,
+			...(client ? { client } : {}),
+			aliases,
+			paths,
+			evidence: {
+				sessions: sessions.size,
+				prompts: Math.round([...sessions].reduce((sum, [session, share]) => sum + promptsOf(session) * share, 0)),
+				writes: group.units.reduce((sum, unit) => sum + unit.writes, 0),
+				commits,
+				repos: group.units
+					.map((unit) => ({
+						path: tilde(unit.path),
+						sessions: unit.sessions.size,
+						writes: unit.writes,
+						commits: unit.commits
+					}))
+					.sort((left, right) => right.sessions - left.sessions || right.commits - left.commits),
+				titles,
+				terms: distinctive(terms),
+				named: group.named,
+				merged: group.merged
+			}
+		});
+	}
+	const order = (left: { sessions: number; commits: number }, right: { sessions: number; commits: number }) =>
+		right.sessions - left.sessions || right.commits - left.commits;
+	products.sort((left, right) => order(left.evidence, right.evidence));
+	minor.sort(order);
+	const clientNames = new Set(
+		products.map((product) => product.client).filter((name): name is string => Boolean(name))
+	);
+	return {
+		note: 'A draft by tigergrid --suggest, guessed from your repos, titles and prompts: edit the names, paths and clients. "evidence" and "minor" are for reading only. The settings file does not read clients and products yet.',
+		since,
+		until,
+		clients: [...clientNames].sort().map((name) => ({ name })),
+		products,
+		minor
+	};
+}

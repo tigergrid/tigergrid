@@ -58,6 +58,16 @@ const usage = (prefix: string) =>
 		{ path: `${prefix}.output_tokens`, types: ['number'], required: true, meaning: 'Output tokens.' }
 	] as const;
 
+/** The thread index: not a rollout, checked on its own (`session_index.jsonl`, one entry per line). */
+export const CODEX_INDEX: RecordContract = {
+	kind: 'thread index',
+	use: 'Each thread’s name (rule session.title); the last entry for a thread wins.',
+	fields: [
+		{ path: 'id', types: ['string'], required: true, meaning: 'The thread id.' },
+		{ path: 'thread_name', types: ['string'], required: true, meaning: 'The thread’s name.' }
+	]
+};
+
 /** The import ledger: not a rollout record, checked on its own (`external_agent_session_imports.json`). */
 export const CODEX_LEDGER: RecordContract = {
 	kind: 'import ledger',
@@ -76,7 +86,7 @@ export const CODEX_LEDGER: RecordContract = {
 export const CODEX_CONTRACT: SourceContract = {
 	source: 'codex',
 	files:
-		'`<home>/sessions/**` and `<home>/archived_sessions/**`, `*.jsonl` or `*.jsonl.zst` (a thread kept both ways is read plain); `<home>/external_agent_session_imports.json`.',
+		'`<home>/sessions/**` and `<home>/archived_sessions/**`, `*.jsonl` or `*.jsonl.zst` (a thread kept both ways is read plain); `<home>/external_agent_session_imports.json`; `<home>/session_index.jsonl`.',
 	kindOf: '`type`, and `type/payload.type` for `event_msg` and `response_item`',
 	records: [
 		{
@@ -121,6 +131,28 @@ export const CODEX_CONTRACT: SourceContract = {
 			fields: [TIMESTAMP]
 		},
 		{
+			kind: 'event_msg/user_message',
+			use: 'The text of a prompt, outside sub-agent threads: its words are counted, never kept.',
+			fields: [
+				TIMESTAMP,
+				{ path: 'payload.message', types: ['string'], required: true, meaning: 'What the person typed.' }
+			]
+		},
+		{
+			kind: 'response_item/custom_tool_call',
+			use: 'A tool call; the files an `apply_patch` patch adds, updates, deletes or moves to count as written (rule session.writes).',
+			fields: [
+				TIMESTAMP,
+				{
+					path: 'payload.input',
+					types: ['string'],
+					required: true,
+					meaning:
+						'The call’s input: a patch with `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` headers, or code that passes one to `apply_patch`.'
+				}
+			]
+		},
+		{
 			kind: 'token_usage_record',
 			use: 'Fresh tokens per response, deduplicated by `response_id` (0.143 on; when present, `token_count` is ignored).',
 			fields: [
@@ -158,10 +190,17 @@ export const CODEX_CONTRACT: SourceContract = {
 		}
 	],
 	ignored: [
-		'response_item/*',
+		'response_item/message',
+		'response_item/reasoning',
+		'response_item/function_call',
+		'response_item/function_call_output',
+		'response_item/custom_tool_call_output',
+		'response_item/web_search_call',
+		'response_item/tool_search_call',
+		'response_item/tool_search_output',
+		'response_item/additional_tools',
 		'event_msg/agent_message',
 		'event_msg/agent_reasoning',
-		'event_msg/user_message',
 		'event_msg/item_completed',
 		'event_msg/task_complete',
 		'event_msg/turn_aborted',

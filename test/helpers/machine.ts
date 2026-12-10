@@ -40,7 +40,9 @@ function session(
 		first: new Date(Math.min(...times)).toISOString(),
 		last: new Date(Math.max(...times)).toISOString(),
 		times,
-		days: new Map([[day, { prompts: activity.prompts, tokens: activity.tokens, models }]])
+		days: new Map([[day, { prompts: activity.prompts, tokens: activity.tokens, models }]]),
+		writes: new Map(),
+		terms: new Map()
 	};
 }
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import type { Config } from '../types/config';
@@ -22,6 +23,7 @@ import {
 import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } from './render/terminal';
 import { detectTheme, isTerminalTheme } from './render/theme';
 import { resolveParams } from './rules/params';
+import { suggestProducts } from './suggest';
 import pkg from '../package.json';
 
 /** The window without `-w`: a year, in whole weeks. */
@@ -45,6 +47,8 @@ Usage: tigergrid [options]
       --svg <file>      also write an embeddable SVG
       --md <file>       also write a Markdown report of the window: totals, months, and
                         projects with their repos, sessions and commits (plus its SVG)
+      --suggest <file>  also write a draft of the settings file's clients and products,
+                        guessed from the window's repos, titles and prompts, with evidence
       --json            print per-day data as JSON instead of the graph
       --csv             print every day in the window as CSV instead of the graph
       --cells <style>   matrix | wide                                (default: matrix)
@@ -74,6 +78,7 @@ const { values: args } = parseArgs({
 		'no-git': { type: 'boolean', default: false },
 		svg: { type: 'string' },
 		md: { type: 'string' },
+		suggest: { type: 'string' },
 		json: { type: 'boolean', default: false },
 		csv: { type: 'boolean', default: false },
 		cells: { type: 'string', default: 'matrix' },
@@ -246,6 +251,13 @@ async function main() {
 		const settings = { filter, cells, sources, since, until, version: pkg.version };
 		const written = await writeMarkdown(args.md, loaded, view, settings);
 		console.log(dim(`  wrote ${written.report} and ${written.svg}`));
+	}
+	if (args.suggest) {
+		const draft = suggestProducts(activity, { since, until, home: homedir() }, sources.params);
+		const file = expandPath(args.suggest, process.cwd());
+		await writeFile(file, `${JSON.stringify(draft, null, '\t')}\n`);
+		const counts = `${draft.products.length} products, ${draft.clients.length} clients`;
+		console.log(dim(`  wrote ${file}: a draft with ${counts}; nothing was changed in your settings`));
 	}
 	console.log();
 }

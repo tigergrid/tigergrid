@@ -122,7 +122,7 @@ describe('loadConfig', () => {
 			'"rules.params.repoScanDepth" must be a whole number of folders, at least 1, got 2.5'
 		);
 		expect(problem('{"rules": {"params": {"gapminutes": 45}}}')).toBe(
-			'unknown parameter "rules.params.gapminutes"; known parameters: gapMinutes, graceMinutes, repoScanDepth, shortIdLength'
+			'unknown parameter "rules.params.gapminutes"; known parameters: gapMinutes, graceMinutes, repoScanDepth, shortIdLength, suggestMinSessions, suggestMinCommits, suggestJoinPercent'
 		);
 	});
 });

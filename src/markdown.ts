@@ -570,16 +570,21 @@ function modelSection(report: Report): string {
 	].join('\n');
 }
 
+/** The rules that shape the report: those not tied to another command's output. */
+const REPORT_RULES = RULES.filter((rule) => !rule.command);
+
 /**
- * The parameters line under the rules: each value in force with its unit, and for one the settings
- * file changed, its default.
+ * The parameters line under the rules: each value in force that a report rule uses, with its unit,
+ * and for one the settings file changed, its default.
  *
  * @returns e.g. `gapMinutes` 45 minutes (default 30) · `graceMinutes` 30 minutes.
  * Called by: rules.
  * Calls: paramNames.
  */
 function paramsLine(params: Params): string {
+	const used = new Set<string>(REPORT_RULES.flatMap((rule) => rule.uses));
 	return paramNames()
+		.filter((name) => used.has(name))
 		.map((name) => {
 			const spec = PARAMS[name];
 			const changed = params[name] === spec.value ? '' : ` (settings file; default ${spec.value})`;
@@ -590,7 +595,8 @@ function paramsLine(params: Params): string {
 
 /**
  * The rules behind the report's numbers and links, so a reader can check each one: rendered from
- * the registry (src/rules/registry.ts) with the parameter values the report was made with.
+ * the registry (src/rules/registry.ts) with the parameter values the report was made with. Rules
+ * that shape another command's output (`--suggest`) are left out.
  *
  * @returns the section's Markdown.
  * Called by: markdownReport.
@@ -600,7 +606,7 @@ const rules = (params: Params): string =>
 	[
 		'## How this report links things',
 		'',
-		...RULES.map((rule) => `- **${rule.title}**: ${renderStatement(rule, params)}`),
+		...REPORT_RULES.map((rule) => `- **${rule.title}**: ${renderStatement(rule, params)}`),
 		'',
 		`Parameters: ${paramsLine(params)}.`,
 		'',

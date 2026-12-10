@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import { glob, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import type { Activity } from '../../types/activity';
 import type { Days } from '../../types/days';
 import { addTokens, emptyActivity, sessionDay, touchSession } from '../activity';
 import { bumpProject, day, keyOfTimestamp, readJsonl } from '../days';
 import { asArray, asNumber, asObject, asString } from '../json';
+import { addTerms, addWrite } from '../terms';
 import { dirList, isCopy } from './dirs';
 
 export const CODEX_HOME = join(homedir(), '.codex');
@@ -30,6 +31,48 @@ async function importedThreadIds(home: string): Promise<Set<string>> {
 	}
 	const ids = asArray(asObject(ledger).records).map((entry) => asString(asObject(entry).imported_thread_id));
 	return new Set(ids.filter((id): id is string => Boolean(id)));
+}
+
+/**
+ * Read Codex's thread index, which keeps each thread's name.
+ *
+ * Implements rule: session.title
+ *
+ * @returns thread id → its last name; empty when the index is missing.
+ * Called by: loadCodex.
+ * Calls: existsSync, readJsonl, asObject, asString.
+ */
+async function threadNames(home: string): Promise<Map<string, string>> {
+	const names = new Map<string, string>();
+	const path = join(home, 'session_index.jsonl');
+	if (!existsSync(path)) return names;
+	for await (const raw of readJsonl(path)) {
+		const entry = asObject(raw);
+		const id = asString(entry.id);
+		const name = asString(entry.thread_name);
+		if (id && name) names.set(id, name);
+	}
+	return names;
+}
+
+/** A file header in an `apply_patch` patch; in a patch quoted inside code, `\n` ends the path. */
+const PATCH_FILE = /\*\*\* (?:Add|Update|Delete) File: ([^\n\\"]+)|\*\*\* Move to: ([^\n\\"]+)/g;
+
+/**
+ * The files an `apply_patch` call adds, updates, deletes or moves to, taken from its patch
+ * headers; relative paths are resolved against the thread's folder.
+ *
+ * Implements rule: session.writes
+ *
+ * @returns absolute paths, in patch order (empty for a call without a patch).
+ * Called by: loadCodex, tests.
+ * Calls: isAbsolute, resolve.
+ */
+export function patchedPaths(input: string, cwd: string | undefined): string[] {
+	return [...input.matchAll(PATCH_FILE)]
+		.map((match) => (match[1] ?? match[2] ?? '').trim())
+		.filter(Boolean)
+		.map((path) => (isAbsolute(path) || !cwd ? path : resolve(cwd, path)));
 }
 
 /**
@@ -75,8 +118,9 @@ export const fresh = (rawUsage: unknown): number => {
  * in more than one home is read from the first only, and one kept both plain and compressed is
  * read plain. Tokens come from `token_usage_record` (newer rollouts, deduplicated by response id)
  * or, in older rollouts, from `token_count` events, skipping repeats of the same running total.
- * Each session is also recorded whole in `activity`, with the model of each turn; a sub-agent
- * thread's records go to the session that started it.
+ * Each session is also recorded whole in `activity`, with the model of each turn, its name from
+ * the thread index, the files its `apply_patch` calls wrote and the words of its prompts; a
+ * sub-agent thread's records go to the session that started it.
  *
  * Reads the record kinds and fields in src/contracts/codex.ts.
  *
@@ -85,7 +129,7 @@ export const fresh = (rawUsage: unknown): number => {
  * @returns the number of rollout files scanned (imported ones included, copies not); mutates `days`
  * and `activity`.
  * Called by: cli, tests.
- * Calls: dirList, importedThreadIds, rolloutFiles, isCopy, readJsonl, keyOfTimestamp, day, bumpProject, fresh,
+ * Calls: dirList, importedThreadIds, threadNames, rolloutFiles, patchedPaths, addWrite, addTerms, isCopy, readJsonl, keyOfTimestamp, day, bumpProject, fresh,
  *        touchSession, sessionDay, addTokens, asObject, asString, asNumber.
  */
 export async function loadCodex(
@@ -97,6 +141,11 @@ export async function loadCodex(
 	const homes = dirList(home);
 	// A thread imported into any of the homes is a copy of a Claude Code session.
 	const imported = new Set((await Promise.all(homes.map(importedThreadIds))).flatMap((ids) => [...ids]));
+	// The first home that names a thread wins, as with copies of its rollouts.
+	const names = new Map<string, string>();
+	for (const indexed of await Promise.all(homes.map(threadNames))) {
+		for (const [id, name] of indexed) if (!names.has(id)) names.set(id, name);
+	}
 	const seenFiles = new Set<string>();
 	const roots = homes.flatMap((codexHome) =>
 		['sessions', 'archived_sessions'].map((dir) => ({ codexHome, root: join(codexHome, dir) }))
@@ -164,9 +213,17 @@ export async function loadCodex(
 					if (sessionId) aggregate.sessions.codex.add(sessionId);
 					bumpProject(aggregate, cwd);
 					if (session) sessionDay(session, key).prompts++;
+				} else if (record.type === 'event_msg' && payload.type === 'user_message' && !isSubagent && session) {
+					addTerms(session.terms, asString(payload.message) ?? '');
+				} else if (record.type === 'response_item' && payload.type === 'custom_tool_call' && session) {
+					for (const path of patchedPaths(asString(payload.input) ?? '', cwd)) addWrite(session.writes, path);
 				}
 			}
 		}
+	}
+	for (const [id, name] of names) {
+		const session = activity.sessions.get(`codex:${id}`);
+		if (session) session.title = name;
 	}
 	return files;
 }

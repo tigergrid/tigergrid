@@ -28,7 +28,17 @@ export function touchSession(activity: Activity, tool: Tool, id: string, timesta
 	const key = `${tool}:${id}`;
 	let session = activity.sessions.get(key);
 	if (!session) {
-		session = { id, tool, branches: new Set(), first: timestamp, last: timestamp, times: [], days: new Map() };
+		session = {
+			id,
+			tool,
+			branches: new Set(),
+			first: timestamp,
+			last: timestamp,
+			times: [],
+			days: new Map(),
+			writes: new Map(),
+			terms: new Map()
+		};
 		activity.sessions.set(key, session);
 	}
 	if (timestamp < session.first) session.first = timestamp;

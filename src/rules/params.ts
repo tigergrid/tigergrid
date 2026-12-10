@@ -35,6 +35,29 @@ export const PARAMS: Readonly<Record<ParamName, ParamSpec>> = {
 		meaning: 'How many characters of a session id the report prints.',
 		provenance: 'Convention: git’s short hash; unique among one machine’s sessions in practice.',
 		min: 4
+	},
+	suggestMinSessions: {
+		value: 2,
+		unit: 'sessions',
+		meaning:
+			'A suggested product needs this many sessions (or suggestMinCommits commits); smaller ones are listed as minor.',
+		provenance: 'Convention: one session is a visit, two are work.',
+		min: 1
+	},
+	suggestMinCommits: {
+		value: 5,
+		unit: 'commits',
+		meaning: 'A suggested product needs this many commits in the window (or suggestMinSessions sessions).',
+		provenance: 'Convention: a handful of commits is a repo someone works in, not a one-off clone.',
+		min: 1
+	},
+	suggestJoinPercent: {
+		value: 33,
+		unit: 'percent',
+		meaning:
+			'A suggested product joins a busier one when at least this share of its sessions name the busier one in a title or prompt.',
+		provenance: 'Convention: one session in three; to be checked against hand-labelled sessions.',
+		min: 1
 	}
 };
 

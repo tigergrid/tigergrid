@@ -68,6 +68,28 @@ export const RULES: readonly Rule[] = [
 		title: 'Session ids',
 		statement: 'shortened to {shortIdLength} characters; the session and commit tables share them.',
 		uses: ['shortIdLength']
+	},
+	{
+		id: 'session.title',
+		title: 'Session title',
+		statement:
+			'in Claude Code the last `custom-title` record (a rename), else the last `ai-title`; in Codex the last `thread_name` for the thread in `session_index.jsonl`. A session without one has no title.',
+		uses: []
+	},
+	{
+		id: 'session.writes',
+		title: 'Files a session wrote',
+		statement:
+			'the path of every Claude Code {writeTools} call, and every file a Codex `apply_patch` adds, updates or deletes, relative paths taken from the thread’s folder. Files changed through shell commands aren’t seen.',
+		uses: ['writeTools']
+	},
+	{
+		id: 'suggest.product',
+		title: 'Suggested products',
+		statement:
+			'each session’s evidence falls on the repos it wrote files in, by share of its writes; a session that wrote none counts for its folder when that is in a repo, holds repos or lies below a directory the git scan starts from. Commits count for their repo. Repos whose folder names start alike (`flows`, `flows-cloud`) form one product, except names like {genericNames}, which group only with their siblings. A product is named after the spelling of its folder name its titles and prompts use most. Products with the same name join (generic names excepted), a folder joins the repos it holds when one name contains the other, and a product joins a busier one when {suggestJoinPercent}% of its sessions name it. Fewer than {suggestMinSessions} sessions and {suggestMinCommits} commits make a product minor, as does a folder holding several products. A product’s client is the first folder below the scan’s start that holds all its repos, archives aside. Its distinctive words leave out {stopWords}.',
+		uses: ['genericNames', 'suggestJoinPercent', 'suggestMinSessions', 'suggestMinCommits', 'stopWords'],
+		command: '--suggest'
 	}
 ];
 

@@ -6,7 +6,7 @@ import { readJsonl } from '../days';
 import { rolloutFiles } from '../sources/codex';
 import { dirList } from '../sources/dirs';
 import { CLAUDE_CONTRACT, claudeKind, claudeVersion } from './claude';
-import { CODEX_CONTRACT, CODEX_LEDGER, codexKind, codexVersion } from './codex';
+import { CODEX_CONTRACT, CODEX_INDEX, CODEX_LEDGER, codexKind, codexVersion } from './codex';
 
 // Checks records against a source contract: which kinds were read, which are new, and which read
 // records lack a field or hold the wrong type. Used by the fixture tests and `bun run contracts`.
@@ -169,8 +169,8 @@ const SOURCES = {
 } as const;
 
 /**
- * Check every record of one source under `roots` (Claude projects dirs, or Codex homes and their
- * import ledgers) against its contract. A file counts toward the first tool version its records name.
+ * Check every record of one source under `roots` (Claude projects dirs, or Codex homes with their
+ * import ledgers and thread indexes) against its contract. A file counts toward the first tool version its records name.
  *
  * @returns what was found, and how many files were read.
  * Called by: scripts/contracts.ts, tests.
@@ -198,6 +198,12 @@ export async function checkSource(
 		if (source === 'codex' && existsSync(ledger)) {
 			const parsed: unknown = JSON.parse(await readFile(ledger, 'utf8'));
 			for (const problem of checkRecord(CODEX_LEDGER, parsed)) bump(drift.problems, problem);
+		}
+		const index = join(root, 'session_index.jsonl');
+		if (source === 'codex' && existsSync(index)) {
+			for await (const entry of readJsonl(index)) {
+				for (const problem of checkRecord(CODEX_INDEX, entry)) bump(drift.problems, problem);
+			}
 		}
 	}
 	return { drift, files };

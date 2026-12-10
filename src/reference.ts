@@ -1,6 +1,6 @@
 import type { Reference } from '../types/reference';
 import { CLAUDE_CONTRACT } from './contracts/claude';
-import { CODEX_CONTRACT, CODEX_LEDGER } from './contracts/codex';
+import { CODEX_CONTRACT, CODEX_INDEX, CODEX_LEDGER } from './contracts/codex';
 import { GIT_LOG, GIT_SHORTSTAT } from './contracts/git';
 import { ISSUE_PATTERNS, LISTS } from './rules/dictionaries';
 import { DEFAULT_PARAMS, PARAMS } from './rules/params';
@@ -30,6 +30,7 @@ export function buildReference(version: string, commit: string): Reference {
 		issuePatterns,
 		sources: [CLAUDE_CONTRACT, CODEX_CONTRACT],
 		codexLedger: CODEX_LEDGER,
+		codexIndex: CODEX_INDEX,
 		git: { log: GIT_LOG, shortstat: GIT_SHORTSTAT }
 	};
 }

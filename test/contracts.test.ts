@@ -5,7 +5,7 @@ import type { SourceContract } from '../types/contracts';
 import { emptyActivity } from '../src/activity';
 import { checkRecord, checkSource, isIgnored } from '../src/contracts/check';
 import { CLAUDE_CONTRACT, claudeKind } from '../src/contracts/claude';
-import { CODEX_CONTRACT, CODEX_LEDGER, codexKind } from '../src/contracts/codex';
+import { CODEX_CONTRACT, CODEX_INDEX, CODEX_LEDGER, codexKind } from '../src/contracts/codex';
 import { GIT_LOG, GIT_SHORTSTAT } from '../src/contracts/git';
 import { loadClaude } from '../src/sources/claude';
 import { loadCodex } from '../src/sources/codex';
@@ -60,6 +60,18 @@ describe('the parsers read each format', () => {
 		expect(models.sort()).toEqual(['claude-haiku-5-5', 'claude-opus-5-5']);
 	});
 
+	test('Claude Code 2.1: the rename beats the AI title; written files; prompt words only', async () => {
+		const activity = emptyActivity();
+		await loadClaude(new Map(), SINCE, 'test/fixtures/contracts/claude-2.1', activity);
+		const session = activity.sessions.get('claude:claude21-main');
+		expect(session?.title).toBe('Rate limiting');
+		expect([...(session?.writes ?? [])]).toEqual([['/Users/dev/acme/api/src/orders.ts', 1]]);
+		expect(session?.terms.get('PROMPT')).toBe(2);
+		expect(session?.terms.get('orders')).toBe(1);
+		// Tool results, meta messages and task notifications are not prompts.
+		expect(session?.terms.has('NOT')).toBe(false);
+	});
+
 	test('Codex 0.130: tokens from token_count, a null info and a repeated total skipped', async () => {
 		const days: Days = new Map();
 		await loadCodex(days, SINCE, 'test/fixtures/contracts/codex-0.130');
@@ -75,12 +87,24 @@ describe('the parsers read each format', () => {
 		const models = [...(session?.days.values() ?? [])].flatMap((entry) => [...entry.models.keys()]);
 		expect(models).toEqual(['gpt-5.6-terra']);
 	});
+
+	test('Codex 0.173: the last thread name, patched files with relative paths resolved, prompt words', async () => {
+		const activity = emptyActivity();
+		await loadCodex(new Map(), SINCE, 'test/fixtures/contracts/codex-0.173', activity);
+		const session = activity.sessions.get('codex:codex173-1');
+		expect(session?.title).toBe('Orders endpoint');
+		expect([...(session?.writes.keys() ?? [])]).toEqual([
+			'/Users/dev/acme/api/src/orders.ts',
+			'/Users/dev/acme/api/src/limits.ts'
+		]);
+		expect(session?.terms.get('AcmeApi')).toBe(1);
+	});
 });
 
 describe('contracts and parsers agree', () => {
 	for (const [contract, parser] of CONTRACTS) {
 		const code = readFileSync(parser, 'utf8');
-		const records = contract.source === 'codex' ? [...contract.records, CODEX_LEDGER] : contract.records;
+		const records = contract.source === 'codex' ? [...contract.records, CODEX_LEDGER, CODEX_INDEX] : contract.records;
 
 		test(`every field ${contract.source}'s contract lists is named in ${parser}`, () => {
 			const fields = records.flatMap((record) => record.fields.map((field) => field.path));

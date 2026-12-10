@@ -27,6 +27,15 @@ export interface Session {
 	times: number[];
 	/** Day key → that day's activity. */
 	days: Map<string, SessionDay>;
+	/** The thread's title, when its tool recorded one (rule session.title). */
+	title?: string;
+	/** Absolute path → how many times the agent wrote that file (rule session.writes). */
+	writes: Map<string, number>;
+	/**
+	 * Word → how often it appears in the session's human prompts, case kept (`TigerGrid`, `flows`).
+	 * Counts only: the prompt text itself is never kept.
+	 */
+	terms: Map<string, number>;
 }
 
 /** One of the user's commits, kept whole for the Markdown report. */

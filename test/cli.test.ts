@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { JsonDay } from '../types/cli';
+import type { Suggestion } from '../types/suggest';
 import { loadConfig } from '../src/config';
 import { dayKey } from '../src/days';
 import { gridStart } from '../src/grid';
@@ -320,6 +321,24 @@ describe('--md', () => {
 		const months = text.slice(text.indexOf('## Month by month'), text.indexOf('## Projects'));
 		expect(months).toMatch(/\| Month +\|[^\n]+\n\|[^\n]+\n\| 2026-08 \|/);
 		expect(months).toContain('nothing was recorded before 2026-08.');
+	});
+});
+
+describe('--suggest', () => {
+	const file = join(out, 'suggest.json');
+	const { code, stdout } = cli('--suggest', file, ...FIXTURE_ARGS);
+
+	test('writes a draft, changes nothing else, and still draws the graph', () => {
+		expect(code).toBe(0);
+		expect(stdout).toContain(`wrote ${file}: a draft with 0 products, 0 clients; nothing was changed in your settings`);
+		expect(stdout).toContain('in the last 520 weeks');
+		// Our own --suggest output, whose shape types/suggest.ts defines.
+		const draft = JSON.parse(readFileSync(file, 'utf8')) as Suggestion;
+		// The fixture sessions ran in folders outside the git root; 3 and 2 commits are too few.
+		expect(draft.minor.map((entry) => [entry.name, entry.commits, entry.why])).toEqual([
+			['api', 3, 'too little evidence'],
+			['web', 2, 'too little evidence']
+		]);
 	});
 });
 

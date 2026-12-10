@@ -1,5 +1,12 @@
 /** The tunable numbers behind the rules; `src/rules/params.ts` holds their defaults. */
-export type ParamName = 'gapMinutes' | 'graceMinutes' | 'repoScanDepth' | 'shortIdLength';
+export type ParamName =
+	| 'gapMinutes'
+	| 'graceMinutes'
+	| 'repoScanDepth'
+	| 'shortIdLength'
+	| 'suggestMinSessions'
+	| 'suggestMinCommits'
+	| 'suggestJoinPercent';
 
 /** The parameter values in force: the defaults, with any the settings file overrides. */
 export type Params = Record<ParamName, number>;
@@ -8,7 +15,7 @@ export type Params = Record<ParamName, number>;
 export interface ParamSpec {
 	/** The default. */
 	value: number;
-	unit: 'minutes' | 'folders' | 'characters';
+	unit: 'minutes' | 'folders' | 'characters' | 'sessions' | 'commits' | 'percent';
 	/** What the number decides, in one sentence. */
 	meaning: string;
 	/** Where the default comes from: a convention, a measurement or a fit, with its date. */
@@ -18,7 +25,7 @@ export interface ParamSpec {
 }
 
 /** The word lists the rules match against; `src/rules/dictionaries.ts` holds them. */
-export type ListName = 'aiCoAuthors' | 'aiFooters' | 'skipDirs';
+export type ListName = 'aiCoAuthors' | 'aiFooters' | 'skipDirs' | 'writeTools' | 'genericNames' | 'stopWords';
 
 /** One word list and what it is for. */
 export interface ListSpec {
@@ -37,7 +44,10 @@ export type RuleId =
 	| 'commit.session'
 	| 'commit.ai'
 	| 'commit.issue'
-	| 'session.short-id';
+	| 'session.short-id'
+	| 'session.title'
+	| 'session.writes'
+	| 'suggest.product';
 
 /**
  * One rule: what the report prints for it, and the parameters and lists its statement names.
@@ -51,6 +61,8 @@ export interface Rule {
 	statement: string;
 	/** Every parameter and list the statement names, each exactly once. */
 	uses: readonly (ParamName | ListName)[];
+	/** The flag whose output the rule shapes (`--suggest`); without one, it shapes the report. */
+	command?: string;
 }
 
 /** The `rules` key of the settings file. */
