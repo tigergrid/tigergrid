@@ -59,8 +59,14 @@ function machine(): Activity {
 		`${CODE}/TigerGrid/hq`,
 		`${CODE}/scratch`
 	];
+	const migration = session(`${CODE}/acme/flows`, {
+		title: 'Flows DB migration',
+		writes: [`${CODE}/acme/flows/src/db.ts`]
+	});
+	// It started before the window: that day's prompts and tokens don't count.
+	migration.days.set('2026-10-15', { prompts: 50, tokens: 9999, models: new Map() });
 	const sessions = [
-		session(`${CODE}/acme/flows`, { title: 'Flows DB migration', writes: [`${CODE}/acme/flows/src/db.ts`] }),
+		migration,
 		session(`${CODE}/acme/flows-cloud`, { title: 'Deploy flows cloud', words: ['flows', 'deploy'] }),
 		// One file goes to Flows; the other two name no product and stay with the container.
 		session(`${CODE}/acme/org`, {
@@ -115,6 +121,8 @@ describe('suggestProducts', () => {
 		expect(flows?.paths).toContain('~/code/acme/org/Strategy_26/02.TigerFlows/**');
 		// The roadmap session counts a third for Flows: one of its three files.
 		expect(flows?.evidence).toMatchObject({ sessions: 3, commits: 4, writes: 2 });
+		// Two whole sessions and a third of the roadmap one, on window days only: 3 + 3 + 1 prompts.
+		expect(flows?.evidence).toMatchObject({ prompts: 7, tokens: 233 });
 		expect(flows?.evidence.titles).toContain('Roadmap review');
 		const minor = Object.fromEntries(draft.minor.map((entry) => [entry.name, entry]));
 		// A folder naming no product founds none; the container lists it for a person to judge.
@@ -165,6 +173,14 @@ describe('suggestProducts', () => {
 		expect(byCommits.sort).toBe('commits');
 		const commits = byCommits.products.map((entry) => entry.evidence.commits);
 		expect(commits).toEqual([...commits].sort((left, right) => right - left));
+		const byTokens = suggestProducts(machine(), {
+			since: '2026-11-01',
+			until: '2026-12-31',
+			home: HOME,
+			sort: 'tokens'
+		});
+		const tokens = byTokens.products.map((entry) => entry.evidence.tokens);
+		expect(tokens).toEqual([...tokens].sort((left, right) => right - left));
 		const byFiles = suggestProducts(machine(), { since: '2026-11-01', until: '2026-12-31', home: HOME, sort: 'files' });
 		const files = byFiles.products.map((entry) => entry.evidence.writes);
 		expect(files).toEqual([...files].sort((left, right) => right - left));

@@ -1,5 +1,6 @@
 import type { SuggestedProduct, Suggestion, SuggestMeta, SuggestSort } from '../types/suggest';
 import { dayKey, dayKeysBetween } from './days';
+import { fmt } from './grid';
 import { cell, code, count, table } from './markdown';
 import { PARAMS, paramNames } from './rules/params';
 import { renderStatement, RULES } from './rules/registry';
@@ -10,10 +11,11 @@ import { renderStatement, RULES } from './rules/registry';
 
 /** Each sort key's overview column. */
 const SORT_COLUMN: Record<SuggestSort, string> = {
-	sessions: 'Sessions in window',
+	sessions: 'Sessions',
 	prompts: 'Prompts',
+	tokens: 'Tokens',
 	files: 'Files written',
-	commits: 'Commits in window'
+	commits: 'Commits'
 };
 
 /** How many titles and words a product section shows: the draft's own limit. */
@@ -63,20 +65,25 @@ function overview(draft: Suggestion): string {
 		product.client ? cell(product.client) : '–',
 		count(product.evidence.sessions),
 		count(product.evidence.prompts),
+		fmt(product.evidence.tokens),
 		count(product.evidence.writes),
 		count(product.evidence.commits),
 		count(product.paths.length)
 	]);
 	// The column the products are sorted by carries an arrow.
-	const columns = (['sessions', 'prompts', 'files', 'commits'] as const).map((key) =>
+	const columns = (['sessions', 'prompts', 'tokens', 'files', 'commits'] as const).map((key) =>
 		key === draft.sort ? `${SORT_COLUMN[key]} ↓` : SORT_COLUMN[key]
 	);
 	const lines = [
 		'## Overview',
 		'',
-		`Sorted by ${SORT_COLUMN[draft.sort].toLowerCase()}, busiest first; the other counts break ties. \`--sort sessions|prompts|files|commits\` changes it.`,
+		`Sorted by ${SORT_COLUMN[draft.sort].toLowerCase()}, busiest first; the other counts break ties. \`--sort sessions|prompts|tokens|files|commits\` changes it.`,
 		'',
-		table(['#', 'Product', 'Client', ...columns, 'Paths'], [true, false, false, true, true, true, true, true], rows)
+		table(
+			['#', 'Product', 'Client', ...columns, 'Paths'],
+			[true, false, false, true, true, true, true, true, true],
+			rows
+		)
 	];
 	if (draft.clients.length) {
 		const clients = draft.clients.map(({ name }) => {
@@ -124,7 +131,7 @@ function productSection(product: SuggestedProduct, index: number): string {
 		'',
 		facts.join(' · '),
 		'',
-		`${plural(evidence.sessions, 'session')}, ${plural(evidence.prompts, 'prompt')}, ${plural(evidence.writes, 'file')} written, ${plural(evidence.commits, 'commit')} in the window.`
+		`${plural(evidence.sessions, 'session')}, ${plural(evidence.prompts, 'prompt')}, ${fmt(evidence.tokens)} fresh tokens, ${plural(evidence.writes, 'file')} written, ${plural(evidence.commits, 'commit')}.`
 	];
 	if (evidence.merged.length) {
 		lines.push('', '**Joined in:**', '', ...evidence.merged.map((line) => `- ${cell(line)}`));

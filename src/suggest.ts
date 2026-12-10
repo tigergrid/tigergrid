@@ -28,7 +28,7 @@ const UNCLAIMED_DEPTH = 2;
 const STOP = new Set(LISTS.stopWords.items);
 
 /** What `--sort` takes, in the order they break ties after the chosen one. */
-export const SUGGEST_SORTS: readonly SuggestSort[] = ['sessions', 'prompts', 'files', 'commits'];
+export const SUGGEST_SORTS: readonly SuggestSort[] = ['sessions', 'prompts', 'tokens', 'files', 'commits'];
 
 /** A repo, or a folder that holds repos, with the sessions and commits that fell on it. */
 interface Unit {
@@ -83,13 +83,14 @@ const casing = (word: string): number => {
 const total = <K>(counts: Map<K, number>): number => [...counts.values()].reduce((sum, count) => sum + count, 0);
 
 /**
- * A session's prompts over all its days.
+ * A session's prompts or fresh tokens on its days in the window.
  *
- * @returns the count.
+ * @returns the sum.
  * Called by: suggestProducts.
  * Calls: nothing.
  */
-const promptsOf = (session: Session): number => [...session.days.values()].reduce((sum, day) => sum + day.prompts, 0);
+const windowSum = (session: Session, since: string, until: string, field: 'prompts' | 'tokens'): number =>
+	[...session.days].reduce((sum, [key, day]) => (key >= since && key <= until ? sum + day[field] : sum), 0);
 
 /**
  * A group's sessions with their shares summed over its units.
@@ -204,7 +205,7 @@ function nameOf(group: Group): { name: string; named: string } {
  *
  * @returns the draft, busiest product first.
  * Called by: cli (`--suggest`), tests.
- * Calls: inside, stemOf, nameOf, termsOf, presence, sessionsOf, promptsOf, total, norm, relative, dirname, basename.
+ * Calls: inside, stemOf, nameOf, termsOf, presence, sessionsOf, windowSum, total, norm, relative, dirname, basename.
  */
 export function suggestProducts(
 	activity: Activity,
@@ -212,6 +213,8 @@ export function suggestProducts(
 	params: Params = DEFAULT_PARAMS
 ): Suggestion {
 	const { since, until, home } = context;
+	const promptsOf = (session: Session) => windowSum(session, since, until, 'prompts');
+	const tokensOf = (session: Session) => windowSum(session, since, until, 'tokens');
 	const repos = [...activity.repos].sort((left, right) => right.length - left.length);
 	const repoOf = (path: string) => repos.find((repo) => inside(path, repo));
 	const holdsRepos = (folder: string) => repos.some((repo) => repo !== folder && inside(repo, folder));
@@ -469,6 +472,7 @@ export function suggestProducts(
 			evidence: {
 				sessions: sessions.size,
 				prompts: Math.round([...sessions].reduce((sum, [session, share]) => sum + promptsOf(session) * share, 0)),
+				tokens: Math.round([...sessions].reduce((sum, [session, share]) => sum + tokensOf(session) * share, 0)),
 				writes: group.units.reduce((sum, unit) => sum + unit.writes, 0),
 				commits,
 				repos: group.units

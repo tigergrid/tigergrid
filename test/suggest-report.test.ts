@@ -9,6 +9,7 @@ import type { Suggestion } from '../types/suggest';
 const evidence = {
 	sessions: 3,
 	prompts: 12,
+	tokens: 1_234_567,
 	writes: 2,
 	commits: 4,
 	repos: [
@@ -32,7 +33,17 @@ const draft: Suggestion = {
 			name: 'Side | project',
 			aliases: [],
 			paths: ['~/code/side/**'],
-			evidence: { ...evidence, sessions: 0, prompts: 0, writes: 0, commits: 7, repos: [], titles: [], terms: [] }
+			evidence: {
+				...evidence,
+				sessions: 0,
+				prompts: 0,
+				tokens: 0,
+				writes: 0,
+				commits: 7,
+				repos: [],
+				titles: [],
+				terms: []
+			}
 		}
 	],
 	minor: [
@@ -59,10 +70,11 @@ describe('suggestionReport', () => {
 		);
 		expect(report).toContain('2 products for 1 client, 1 group not suggested');
 		expect(report).toContain('**All counts cover this window only** (9 weeks; `-w` widens it)');
-		expect(report).toContain('| Sessions in window ↓ |');
-		expect(report).toContain('Sorted by sessions in window, busiest first');
-		expect(report).toContain('| Commits in window |');
-		expect(report).toMatch(/\| +1 \| \[Flows\]\(#1-flows\) +\| acme +\| +3 \| +12 \| +2 \| +4 \| +1 \|/);
+		expect(report).toContain('| Sessions ↓ |');
+		expect(report).toContain('Sorted by sessions, busiest first');
+		expect(report).toContain('| Tokens |');
+		expect(report).not.toContain('in window');
+		expect(report).toMatch(/\| +1 \| \[Flows\]\(#1-flows\) +\| acme +\| +3 \| +12 \| +1\.2M \| +2 \| +4 \| +1 \|/);
 		// A pipe in a name is escaped, and a product without a client shows a dash.
 		expect(report).toMatch(/\| +2 \| \[Side \\\| project\]\(#2-side--project\) +\| – +\|/);
 		expect(report).toContain('### 2. Side \\| project');
@@ -71,6 +83,7 @@ describe('suggestionReport', () => {
 
 	test('a product section has its naming, aliases, paths with evidence, titles and words', () => {
 		expect(report).toContain('### 1. Flows');
+		expect(report).toContain('3 sessions, 12 prompts, 1.2M fresh tokens, 2 files written, 4 commits.');
 		expect(report).toContain('**Aliases:** `flows`, `02.TigerFlows`');
 		expect(report).toMatch(/\| `~\/code\/acme\/org\/02\.TigerFlows` +\| +1 \| +1 \| +0 \|/);
 		expect(report).toContain('- Roadmap review');

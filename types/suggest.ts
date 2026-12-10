@@ -1,7 +1,7 @@
 import type { Params } from './rules';
 
 /** What “busiest first” means in the draft: the count products are sorted by (`--sort`). */
-export type SuggestSort = 'sessions' | 'prompts' | 'files' | 'commits';
+export type SuggestSort = 'sessions' | 'prompts' | 'tokens' | 'files' | 'commits';
 
 /** What `--suggest` needs besides the activity: the window and the folders that never group. */
 export interface SuggestContext {
@@ -18,6 +18,8 @@ export interface ProductEvidence {
 	/** Sessions that wrote in its repos or ran in them. */
 	sessions: number;
 	prompts: number;
+	/** Fresh tokens of its sessions, as in the report; like prompts, by each session's share. */
+	tokens: number;
 	/** Files its sessions wrote, counted per write. */
 	writes: number;
 	commits: number;

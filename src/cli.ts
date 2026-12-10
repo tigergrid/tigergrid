@@ -51,7 +51,7 @@ Usage: tigergrid [options]
       --suggest <file>  also write a draft of the settings file's clients and products,
                         guessed from the window's repos, titles and prompts, with evidence
                         (plus a Markdown report of it next to the file)
-      --sort <count>    with --suggest: sessions | prompts | files | commits,
+      --sort <count>    with --suggest: sessions | prompts | tokens | files | commits,
                         the count products are sorted by, busiest first  (default: sessions)
       --json            print per-day data as JSON instead of the graph
       --csv             print every day in the window as CSV instead of the graph

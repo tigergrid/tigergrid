@@ -59,6 +59,7 @@ flowchart LR
 | **Title** | The last `custom-title` record, else the last `ai-title` | `thread_name` in `session_index.jsonl` |
 | **Files written** | `file_path` or `notebook_path` of `Edit`, `MultiEdit`, `Write` and `NotebookEdit` calls | The `*** Add/Update/Delete File:` and `*** Move to:` lines of `apply_patch` calls, relative paths resolved against the session's folder |
 | **Prompt words** | The text of human prompts | `user_message` events |
+| **Prompts and tokens per day** | As counted for the graph | As counted for the graph |
 | **Folder** | The session's working folder | The session's working folder |
 
 A word starts with a letter, may hold digits, `-` and `_`, and has at least three characters. Commits come from git, as for every other output.
@@ -105,7 +106,7 @@ classDiagram
         paths
     }
     class ProductEvidence {
-        sessions, prompts
+        sessions, prompts, tokens
         writes, commits
         repos
         titles
@@ -263,7 +264,8 @@ flowchart TD
 ```
 
 - **Client.** The first folder below the git root that holds a product's repos, for example `acme` for `~/code/acme/flows`. A folder whose name contains `archive` is never a client, so an archived copy at `~/code/archive/flows` doesn't keep Flows from being acme's; a repo right in the git root has none. Products whose repos sit under different first folders get no client.
-- **Order.** Products are listed busiest first by the count `--sort` names: `sessions` (the default), `prompts`, `files` (files written) or `commits`; the other counts break ties, in that order. Minor groups have only sessions and commits, so they sort by commits when `commits` is chosen and by sessions otherwise. The draft records the choice as `sort`, and the report's overview marks the column with ↓.
+- **Order.** Products are listed busiest first by the count `--sort` names: `sessions` (the default), `prompts`, `tokens` (fresh tokens), `files` (files written) or `commits`; the other counts break ties, in that order. Minor groups have only sessions and commits, so they sort by commits when `commits` is chosen and by sessions otherwise. The draft records the choice as `sort`, and the report's overview marks the column with ↓.
+- **Prompts and tokens.** Each session's prompts and fresh tokens on its days in the window, times its share in the product, so a session that started before the window counts only its later days.
 - **Aliases.** A product's other folder names, and spellings of its name with a weight of 2 or more.
 
 ### Distinctive words
@@ -277,7 +279,7 @@ Each product lists up to 8 words that are frequent in its sessions and rare in o
 | `suggestMinSessions` | 2 sessions | Fewer sessions than this, and too few commits, make a group minor |
 | `suggestMinCommits` | 5 commits | Fewer commits than this, and too few sessions, make a group minor |
 | `suggestJoinPercent` | 33 percent | The share of a group's sessions that must name a busier group for it to join |
-| `--sort` (flag) | `sessions` | What products are sorted by: `sessions`, `prompts`, `files` or `commits` |
+| `--sort` (flag) | `sessions` | What products are sorted by: `sessions`, `prompts`, `tokens`, `files` or `commits` |
 | `genericNames` | `api`, `web`, `app`, `services`, `design`, … | Folder names that group only with their siblings |
 | `containerNames` | `org`, `docs`, `doc`, `notes`, `wiki`, `handbook`, `knowledge`, `research` | Repos that cover several products |
 | `stopWords` | about 110 English words | Left out of distinctive words |
@@ -317,7 +319,7 @@ flowchart LR
     MD --> NS[Not suggested]
     MD --> HW[How products were suggested]
 
-    OV --> OV1[One row per product, busiest first:<br/>client, sessions and commits in window,<br/>prompts, files written, paths]
+    OV --> OV1[One row per product, busiest first:<br/>client, sessions, prompts, tokens,<br/>files written, commits, paths]
     OV --> OV2[Clients with their product counts]
     PR --> P1[Per product: client, name source, aliases]
     PR --> P2[What joined it]
