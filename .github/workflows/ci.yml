@@ -126,7 +126,7 @@ jobs:
 
   # On a v* tag, once every job above has passed: the binaries just built and tested become
   # a GitHub Release, so releases/latest/download/tigergrid-<os>-<arch> always fetches the
-  # newest one.
+  # newest one. reference.json (the rules and source contracts) goes with them for the docs.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [node, binaries]
@@ -134,6 +134,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
       - uses: actions/download-artifact@v4
         with:
           pattern: tigergrid-bun-*
@@ -149,6 +159,12 @@ jobs:
             mv "$dir"tigergrid-* release/
           done
           ls -l release
+
+      # The rules and source contracts as JSON, which the docs site pulls from each release.
+      - name: Write reference.json
+        env:
+          TIGERGRID_COMMIT: ${{ github.sha }}
+        run: bun run reference release/reference.json
 
       - name: Publish
         env:

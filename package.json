@@ -1,6 +1,6 @@
 {
 	"name": "tigergrid",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"description": "The parsers behind the TigerGrid graph: Claude Code, Codex and git history as per-day activity",
 	"license": "Apache-2.0",
 	"type": "module",
@@ -25,6 +25,7 @@
 		"prepack": "bun run build:lib",
 		"smoke": "bun scripts/smoke.ts",
 		"contracts": "bun scripts/contracts.ts",
+		"reference": "bun scripts/reference.ts",
 		"svg": "mkdir -p out && bun src/cli.ts -w 53 --svg out/tigergrid.svg",
 		"svg:all": "bun scripts/svg-all.ts",
 		"svg:combined": "mkdir -p out && bun src/cli.ts -w 53 -m sessions,commits,ai --svg out/tigergrid-combined.svg",
