@@ -1,0 +1,17 @@
+{
+	"version": "0.0.1",
+	"configurations": [
+		{
+			"name": "effort",
+			"runtimeExecutable": "bun",
+			"runtimeArgs": ["run", "--cwd", "../hq/experiments/effort", "dev"],
+			"port": 2019
+		},
+		{
+			"name": "docs",
+			"runtimeExecutable": "bun",
+			"runtimeArgs": ["run", "--cwd", "../hq/apps/docs", "dev"],
+			"port": 2022
+		}
+	]
+}
