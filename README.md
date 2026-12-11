@@ -50,8 +50,7 @@ bun start -i -m tokens -t codex   # the other flags set where it starts
 | `bun run svg:combined` | `out/tigergrid-combined.svg`, 53 weeks of agent sessions, commits and AI-assisted commits as one [combined graph](#combined-graphs). Extra flags pass through; a `-m` list replaces the three: `bun run svg:combined -m prompts,ai` |
 | `bun run json`    | `out/tigergrid.json`, per-day sessions/prompts/tokens/commits/projects. Flags pass through too.             |
 | `bun run csv`     | `out/tigergrid.csv`, the same window as a table for spreadsheets: [one row per day](#csv). Flags pass through too. |
-| `bun run suggest` | `out/suggest.json`: a [draft of your clients and products](#suggested-products) with the evidence for each, from the last 52 weeks, and `out/suggest.md`, a report of it. Flags pass through too. |
-| `bun run suggest:ever` | The same draft over the last 520 weeks, so long-lived repos show their older commits too. |
+| `bun run suggest` | `out/suggest.json`: a [draft of your clients and products](#suggested-products) with the evidence for each, from the last 52 weeks, and `out/suggest.md`, a report of it. Flags pass through too: `bun run suggest -w 520` covers ten years, so long-lived repos show their older commits too. |
 | `bun run md`      | `out/tigergrid.md` and `out/tigergrid.svg`: a [Markdown report](#markdown-report) of the last 52 weeks, with projects, repos, sessions and commits. Flags pass through too. |
 
 #### CSV
