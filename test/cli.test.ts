@@ -366,7 +366,12 @@ describe('a window wider than the terminal', () => {
 	async function onTerminal(cols: number, ...args: string[]): Promise<string> {
 		let output = '';
 		const decoder = new TextDecoder();
-		const terminal = new Bun.Terminal({ cols, rows: 60, data: (_, data) => (output += decoder.decode(data)) });
+		// Streamed: a character split across two chunks would otherwise decode as U+FFFD and widen its line.
+		const terminal = new Bun.Terminal({
+			cols,
+			rows: 60,
+			data: (_, data) => (output += decoder.decode(data, { stream: true }))
+		});
 		const proc = Bun.spawn(['bun', 'src/cli.ts', '--theme', 'dark', ...args], {
 			terminal,
 			env: { ...process.env, XDG_CONFIG_HOME: join(out, 'no-config') }
