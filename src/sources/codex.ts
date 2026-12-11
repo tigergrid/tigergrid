@@ -18,10 +18,10 @@ export const CODEX_HOME = join(homedir(), '.codex');
  * already counted at their source, so they must be skipped.
  *
  * @returns the set of imported Codex thread ids; empty if the ledger is missing or invalid.
- * Called by: loadCodex.
+ * Called by: loadCodex, scripts/codex-check.
  * Calls: readFile, JSON.parse, asObject, asArray, asString.
  */
-async function importedThreadIds(home: string): Promise<Set<string>> {
+export async function importedThreadIds(home: string): Promise<Set<string>> {
 	let ledger: unknown;
 	try {
 		ledger = JSON.parse(await readFile(join(home, 'external_agent_session_imports.json'), 'utf8'));

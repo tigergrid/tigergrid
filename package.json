@@ -22,6 +22,7 @@
 		"tui": "bun src/cli.ts -i",
 		"build": "bun scripts/build.ts",
 		"build:lib": "bun scripts/build-lib.ts",
+		"codex-check": "bun scripts/codex-check.ts",
 		"prepack": "bun run build:lib",
 		"smoke": "bun scripts/smoke.ts",
 		"contracts": "bun scripts/contracts.ts",
