@@ -16,4 +16,20 @@ export interface Config {
 	codexDir?: string[];
 	/** Rule parameters to set instead of their defaults (`src/rules/params.ts`). */
 	rules?: RulesConfig;
+	/** Products you name yourself; `--suggest` keeps them and counts what matches them for them. */
+	products?: ConfiguredProduct[];
+}
+
+/**
+ * A product in the settings file. Only the name is required: a repo or folder named like the
+ * product or one of its aliases is counted for it, and so is anything below one of its paths.
+ */
+export interface ConfiguredProduct {
+	name: string;
+	/** Its client; else the one `--suggest` finds from its folders. */
+	client?: string;
+	/** Other names it goes or went by: folder names and earlier product names (`TigerTrack`). */
+	aliases?: string[];
+	/** Folders, absolute once loaded; written `~/code/acme/flows` or `~/code/acme/flows/**`. */
+	paths?: string[];
 }

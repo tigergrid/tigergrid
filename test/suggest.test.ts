@@ -188,6 +188,45 @@ describe('suggestProducts', () => {
 		expect(byCommits.products[0]?.name).not.toBe(draft.products[0]?.name);
 	});
 
+	test('a product from the settings takes the groups its aliases name, and its client wins', () => {
+		// Flows was renamed Lattice and moved to globex.
+		const renamed = suggestProducts(machine(), {
+			since: '2026-11-01',
+			until: '2026-12-31',
+			home: HOME,
+			products: [{ name: 'Lattice', client: 'globex', aliases: ['Flows'] }]
+		});
+		const lattice = renamed.products.find((entry) => entry.name === 'Lattice');
+		expect(renamed.products.map((entry) => entry.name)).not.toContain('Flows');
+		expect(lattice?.client).toBe('globex');
+		expect(lattice?.aliases).toContain('Flows');
+		// The same evidence Flows had, the container's TigerFlows folder included.
+		expect(lattice?.evidence).toMatchObject({ sessions: 3, commits: 4, writes: 2, named: 'your settings' });
+		expect(lattice?.paths).toContain('~/code/acme/org/Strategy_26/02.TigerFlows/**');
+		// The flows folder is Lattice's by its name; the flows-cloud group joins by its own, an alias.
+		expect(lattice?.evidence.merged).toEqual(['flows (an alias in your settings)']);
+		expect(renamed.clients).toContainEqual({ name: 'globex' });
+	});
+
+	test('a product from the settings is never minor or joined away; its paths and folder names claim repos', () => {
+		const mine = suggestProducts(machine(), {
+			since: '2026-11-01',
+			until: '2026-12-31',
+			home: HOME,
+			products: [{ name: 'Scratchpad', paths: [`${CODE}/scratch`] }, { name: 'HQ' }, { name: 'Ghost' }]
+		});
+		const named = (name: string) => mine.products.find((entry) => entry.name === name);
+		// One commit would make scratch minor; named in the settings, it is a product.
+		expect(named('Scratchpad')).toMatchObject({ paths: ['~/code/scratch/**'], evidence: { commits: 1 } });
+		expect(mine.minor.map((entry) => entry.name)).not.toContain('scratch');
+		// The hq folder is HQ's by its name, so its sessions naming TigerGrid no longer join it there.
+		expect(named('HQ')?.paths).toEqual(['~/code/TigerGrid/hq/**']);
+		expect(named('HQ')?.evidence.sessions).toBe(2);
+		expect(named('TigerGrid')?.paths).not.toContain('~/code/TigerGrid/hq/**');
+		// A product without evidence in the window is still listed.
+		expect(named('Ghost')?.evidence).toMatchObject({ sessions: 0, commits: 0 });
+	});
+
 	test('a higher join share keeps hq apart', () => {
 		const strict = suggestProducts(
 			machine(),

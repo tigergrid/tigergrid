@@ -45,7 +45,7 @@ function header(draft: Suggestion, meta: SuggestMeta): string {
 		'',
 		`**${draft.since} – ${draft.until}** · generated ${dayKey(meta.generated)} by tigergrid ${meta.version}`,
 		'',
-		`${plural(draft.products.length, 'product')} for ${plural(draft.clients.length, 'client')}${minor}, guessed from the repos sessions wrote in, the folders they ran in, commits, session titles and prompt words. This is a draft: nothing in your settings changed. Edit the JSON next to this file; the settings file doesn’t read clients and products yet.`,
+		`${plural(draft.products.length, 'product')} for ${plural(draft.clients.length, 'client')}${minor}, guessed from the repos sessions wrote in, the folders they ran in, commits, session titles and prompt words. This is a draft: nothing in your settings changed. Edit the JSON next to this file and copy the products you keep into the settings file’s \`products\`; products already there keep their names and clients.`,
 		'',
 		`**All counts cover this window only** (${plural(weeks, 'week')}; \`-w\` widens it): a session counts when it has a day in it, a commit when it was written in it, by its author date. A repo’s older commits don’t count, so a long-lived repo can show far fewer commits here than \`git rev-list --count\`.`
 	].join('\n');

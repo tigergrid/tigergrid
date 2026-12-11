@@ -264,7 +264,8 @@ async function main() {
 	if (args.suggest) {
 		const params = sources.params ?? resolveParams();
 		const sort = SUGGEST_SORTS.find((key) => key === args.sort) ?? 'sessions';
-		const draft = suggestProducts(activity, { since, until, home: homedir(), sort }, params);
+		const context = { since, until, home: homedir(), sort, products: config.products };
+		const draft = suggestProducts(activity, context, params);
 		const file = expandPath(args.suggest, process.cwd());
 		// The report sits next to the JSON: `suggest.json` → `suggest.md`.
 		const report = `${file.replace(/\.json$/i, '')}.md`;

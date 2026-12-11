@@ -3,5 +3,9 @@
 	"authors": ["you@example.com", "you@work.example.com"],
 	"claudeDir": ["~/.claude/projects", "/mnt/data/home/you/.claude/projects"],
 	"codexDir": ["~/.codex"],
-	"rules": { "params": { "gapMinutes": 30 } }
+	"rules": { "params": { "gapMinutes": 30 } },
+	"products": [
+		{ "name": "Flows", "client": "Acme", "aliases": ["Workflows", "flows-cloud"] },
+		{ "name": "Billing", "paths": ["~/work/acme/legacy-invoicing/**"] }
+	]
 }

@@ -254,7 +254,7 @@ describe('config file', () => {
 		const result = cli('--config', path, ...FIXTURE_ARGS);
 		expect(result.code).toBe(1);
 		expect(result.stderr.trim()).toBe(
-			`tigergrid: config ${path}: unknown key "gitRoot"; known keys: gitRoots, authors, claudeDir, codexDir, rules`
+			`tigergrid: config ${path}: unknown key "gitRoot"; known keys: gitRoots, authors, claudeDir, codexDir, rules, products`
 		);
 		expect(result.stdout).toBe('');
 	});

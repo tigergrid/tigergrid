@@ -87,7 +87,47 @@ describe('loadConfig', () => {
 
 	test('rejects unknown keys, so a typo is never silently ignored', () => {
 		expect(problem('{"gitroots": ["~"]}')).toBe(
-			'unknown key "gitroots"; known keys: gitRoots, authors, claudeDir, codexDir, rules'
+			'unknown key "gitroots"; known keys: gitRoots, authors, claudeDir, codexDir, rules, products'
+		);
+	});
+
+	test('reads products: only the name is required; paths are folders, made absolute', () => {
+		const products = [
+			{ name: 'TigerGrid', client: 'Lemontiger', aliases: ['TigerTrack', 'track'], paths: ['~/code/grid/**', 'hq/'] },
+			{ name: 'Flows' }
+		];
+		expect(loadConfig(file('products.json', JSON.stringify({ products })), true)).toEqual({
+			products: [
+				{
+					name: 'TigerGrid',
+					client: 'Lemontiger',
+					aliases: ['TigerTrack', 'track'],
+					paths: [join(homedir(), 'code', 'grid'), join(dir, 'hq')]
+				},
+				{ name: 'Flows' }
+			]
+		});
+	});
+
+	test('rejects products that are malformed, globbed or share a name', () => {
+		expect(problem('{"products": {}}')).toBe('"products" must be a list of products, got {}');
+		expect(problem('{"products": []}')).toBe('"products" is an empty list; leave the key out to name no products');
+		expect(problem('{"products": ["Flows"]}')).toBe(
+			'"products[0]" must be an object, like {"name": "Flows"}, got "Flows"'
+		);
+		expect(problem('{"products": [{"client": "acme"}]}')).toBe('"products[0]" has no "name"');
+		expect(problem('{"products": [{"name": ""}]}')).toBe('"products[0].name" must be a non-empty string, got ""');
+		expect(problem('{"products": [{"name": "Flows", "repos": []}]}')).toBe(
+			'unknown key "products[0].repos"; known keys: name, client, aliases, paths'
+		);
+		expect(problem('{"products": [{"name": "Flows", "aliases": []}]}')).toBe(
+			'"products[0].aliases" is an empty list; leave the key out to use the default'
+		);
+		expect(problem('{"products": [{"name": "Flows", "paths": ["~/code/flows-*/**"]}]}')).toBe(
+			'"products[0].paths" takes folders, like "~/code/acme/flows/**", got "~/code/flows-*/**"'
+		);
+		expect(problem('{"products": [{"name": "Flows"}, {"name": "Grid", "aliases": ["flows"]}]}')).toBe(
+			'"flows" names both "Flows" and "Grid" in "products"'
 		);
 	});
 

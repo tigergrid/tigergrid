@@ -1,5 +1,6 @@
 import { basename, dirname, join as joinPath, relative, sep } from 'node:path';
 import type { Activity, Session } from '../types/activity';
+import type { ConfiguredProduct } from '../types/config';
 import type { Params } from '../types/rules';
 import type { SuggestContext, SuggestedProduct, SuggestSort, Suggestion } from '../types/suggest';
 import { inside } from './projects';
@@ -48,6 +49,8 @@ interface Group {
 	name: string;
 	named: string;
 	merged: string[];
+	/** The settings file's product this group is: it keeps its name and is never joined away. */
+	configured?: ConfiguredProduct;
 }
 
 /**
@@ -141,6 +144,19 @@ function presence(group: Group, word: string): number {
 }
 
 /**
+ * The names a group answers to, compared without spelling: a settings product's name and its
+ * aliases, else the group's own name.
+ *
+ * @returns the spelling-free names.
+ * Called by: suggestProducts.
+ * Calls: norm.
+ */
+function namesOf(group: Group): string[] {
+	if (!group.configured) return [norm(group.name)];
+	return [group.configured.name, ...(group.configured.aliases ?? [])].map(norm);
+}
+
+/**
  * Name a group after its stem: the word its titles and prompts use most whose spelling-free form
  * is the stem or contains it (`TigerGrid` for `grid` only if used about as often), written the
  * way it is most often written, CamelCase first; else its busiest folder's name.
@@ -185,9 +201,13 @@ function nameOf(group: Group): { name: string; named: string } {
  *    outside any repo counts for the session's folder when it is inside it); one that wrote none
  *    counts for its folder: its innermost repo, else the folder itself when it holds repos or lies
  *    below a scan root (a workspace, even one that is gone). Each commit counts for its repo.
- * 2. Repos and folders whose names have the same stem form one group; a generic name (`org`,
- *    `docs`) groups only with its siblings.
- * 3. Each group is named after its stem (nameOf).
+ * 2. The settings file's products (context.products) take the repos and folders below their paths,
+ *    the deepest path winning, and those named like them or an alias. Of the rest, repos and folders
+ *    whose names have the same stem form one group; a generic name (`org`, `docs`) groups only with
+ *    its siblings.
+ * 3. Each group is named after its stem (nameOf); a settings product keeps its name. A group named
+ *    like a settings product or one of its aliases joins it. Settings products never join another
+ *    group, are never minor, and their client, when given, wins.
  * 4. Groups with the same name join, unless the name is generic; a folder's group takes in the groups of the repos it holds
  *    when one name contains the other (`TigerGrid` holds `grid`); then a group joins a busier one
  *    when `suggestJoinPercent` of its sessions name it.
@@ -205,7 +225,7 @@ function nameOf(group: Group): { name: string; named: string } {
  *
  * @returns the draft, busiest product first.
  * Called by: cli (`--suggest`), tests.
- * Calls: inside, stemOf, nameOf, termsOf, presence, sessionsOf, windowSum, total, norm, relative, dirname, basename.
+ * Calls: inside, stemOf, nameOf, namesOf, termsOf, presence, sessionsOf, windowSum, total, norm, relative, dirname, basename.
  */
 export function suggestProducts(
 	activity: Activity,
@@ -259,20 +279,43 @@ export function suggestProducts(
 		if (commit.day >= since && commit.day <= until) unitAt(commit.repo).commits++;
 	}
 
-	// 2. One group per stem; a generic name only with its siblings.
+	// 2. Your products take what is theirs: anything below one of their paths (the deepest path
+	// wins), else a repo or folder named like them or one of their aliases. One group per stem for
+	// the rest; a generic name only with its siblings.
+	const configured = (context.products ?? []).map((product): Group => ({
+		stem: norm(product.name),
+		units: [],
+		name: product.name,
+		named: 'your settings',
+		merged: [],
+		configured: product
+	}));
+	const claimOf = (path: string): Group | undefined => {
+		const byPath = configured
+			.flatMap((group) =>
+				(group.configured?.paths ?? []).filter((folder) => inside(path, folder)).map((folder) => ({ group, folder }))
+			)
+			.sort((left, right) => right.folder.length - left.folder.length)[0];
+		return byPath?.group ?? configured.find((group) => namesOf(group).includes(norm(basename(path))));
+	};
 	const byStem = new Map<string, Group>();
 	for (const unit of units.values()) {
+		const claimed = claimOf(unit.path);
+		if (claimed) {
+			claimed.units.push(unit);
+			continue;
+		}
 		const stem = stemOf(basename(unit.path));
 		const key = GENERIC.has(stem) || CONTAINER.has(stem) ? `${dirname(unit.path)}${sep}${stem}` : stem;
 		const group = byStem.get(key) ?? { stem, units: [], name: '', named: '', merged: [] };
 		group.units.push(unit);
 		byStem.set(key, group);
 	}
-	let groups = [...byStem.values()];
-	// 3. Names.
-	for (const group of groups) Object.assign(group, nameOf(group));
+	let groups = [...configured, ...byStem.values()];
+	// 3. Names; your products keep theirs.
+	for (const group of groups) if (!group.configured) Object.assign(group, nameOf(group));
 
-	// 4. Joins.
+	// 4. Joins. Your products are never joined into another group.
 	const commitsOf = (group: Group) => group.units.reduce((sum, unit) => sum + unit.commits, 0);
 	const busyness = (group: Group) => sessionsOf(group).size * 10 + commitsOf(group);
 	const join = (into: Group, from: Group, why: string) => {
@@ -280,22 +323,34 @@ export function suggestProducts(
 		into.merged.push(`${from.name} (${why})`, ...from.merged);
 		groups = groups.filter((group) => group !== from);
 	};
+	// A group whose name or stem is one of your products' names or aliases is that product.
+	for (const group of groups.filter((entry) => !entry.configured)) {
+		const owner = configured.find((mine) =>
+			namesOf(mine).some((name) => name === norm(group.name) || name === group.stem)
+		);
+		if (!owner) continue;
+		join(owner, group, norm(group.name) === norm(owner.name) ? 'same name' : 'an alias in your settings');
+	}
 	for (const group of [...groups].sort((left, right) => busyness(right) - busyness(left))) {
 		if (!groups.includes(group)) continue;
 		if (GENERIC.has(norm(group.name))) continue;
-		for (const other of groups.filter((entry) => entry !== group && norm(entry.name) === norm(group.name))) {
-			join(group, other, 'same name');
-		}
+		const same = groups.filter(
+			(entry) => entry !== group && !entry.configured && norm(entry.name) === norm(group.name)
+		);
+		for (const other of same) join(group, other, 'same name');
 	}
 	// A container (step 5) joins nothing and nothing joins it.
 	// The whole folder name must be listed: `knowledge-cards` is a product, `knowledge` a container.
 	const isContainer = (group: Group) =>
-		group.units.length > 0 && group.units.every((unit) => CONTAINER.has(basename(unit.path).toLowerCase()));
+		!group.configured &&
+		group.units.length > 0 &&
+		group.units.every((unit) => CONTAINER.has(basename(unit.path).toLowerCase()));
 	for (const group of [...groups]) {
 		if (!groups.includes(group) || isContainer(group)) continue;
 		const held = groups.filter(
 			(other) =>
 				other !== group &&
+				!other.configured &&
 				!isContainer(other) &&
 				other.units.every((unit) =>
 					group.units.some((mine) => mine.path !== unit.path && inside(unit.path, mine.path))
@@ -304,33 +359,40 @@ export function suggestProducts(
 		);
 		for (const other of held) {
 			join(group, other, `its repos are in ${group.name}’s folder`);
-			if (norm(other.name).length > norm(group.name).length) Object.assign(group, { name: other.name });
+			if (!group.configured && norm(other.name).length > norm(group.name).length) {
+				Object.assign(group, { name: other.name });
+			}
 		}
-		if (held.length) Object.assign(group, nameOf({ ...group, stem: norm(group.name) }));
+		if (held.length && !group.configured) Object.assign(group, nameOf({ ...group, stem: norm(group.name) }));
 	}
+	// Your products are joined by sessions that use their name or an alias, however quiet they are.
 	const joinShare = params.suggestJoinPercent / 100;
+	const callNames = (group: Group) =>
+		[group.name, ...(group.configured?.aliases ?? [])].filter((name) => norm(name).length >= 4);
 	for (const group of [...groups].sort((left, right) => busyness(left) - busyness(right))) {
-		if (!groups.includes(group) || isContainer(group) || sessionsOf(group).size === 0) continue;
+		if (!groups.includes(group) || group.configured || isContainer(group) || sessionsOf(group).size === 0) continue;
 		const target = groups
 			.filter(
 				(other) =>
-					other !== group && !isContainer(other) && norm(other.name).length >= 4 && busyness(other) > busyness(group)
+					other !== group && !isContainer(other) && (Boolean(other.configured) || busyness(other) > busyness(group))
 			)
-			.map((other) => ({ other, share: presence(group, other.name) }))
+			.flatMap((other) => callNames(other).map((word) => ({ other, word, share: presence(group, word) })))
 			.filter(({ share }) => share >= joinShare && share > presence(group, group.name))
 			.sort((left, right) => right.share - left.share)[0];
 		if (target) {
-			join(target.other, group, `${Math.round(target.share * 100)}% of its sessions name “${target.other.name}”`);
+			join(target.other, group, `${Math.round(target.share * 100)}% of its sessions name “${target.word}”`);
 		}
 	}
 
 	// 5. Containers: a file written in one counts for the product a folder on its path names.
 	const containers = groups.filter(isContainer);
-	const named = groups.filter((group) => !isContainer(group) && !GENERIC.has(norm(group.name)));
-	/** The group a folder name names: it is the group's name or stem, or ends with it (`02.TigerFlows` → Flows). */
+	const named = groups.filter(
+		(group) => Boolean(group.configured) || (!isContainer(group) && !GENERIC.has(norm(group.name)))
+	);
+	/** The group a folder name names: it is the group's name, alias or stem, or ends with it (`02.TigerFlows` → Flows). */
 	const groupNamedBy = (folder: string): Group | undefined => {
 		const key = norm(folder);
-		const names = (group: Group) => [norm(group.name), group.stem.replace(/[-_]/g, '')];
+		const names = (group: Group) => [...namesOf(group), group.stem.replace(/[-_]/g, '')];
 		return named
 			.filter((group) => names(group).some((name) => key === name || (name.length >= 4 && key.endsWith(name))))
 			.sort((left, right) => norm(right.name).length - norm(left.name).length)[0];
@@ -419,7 +481,8 @@ export function suggestProducts(
 	for (const group of groups) {
 		const sessions = sessionsOf(group);
 		const commits = commitsOf(group);
-		const paths = [...new Set(group.units.map((unit) => `${tilde(unit.path)}/**`))].sort();
+		const folders = [...(group.configured?.paths ?? []), ...group.units.map((unit) => unit.path)];
+		const paths = [...new Set(folders.map((folder) => `${tilde(folder)}/**`))].sort();
 		if (isContainer(group)) {
 			const why = 'a container: files in its product folders count for those products; the rest stays with the client';
 			const client = clientOf(group.units[0]?.path ?? '');
@@ -437,11 +500,13 @@ export function suggestProducts(
 			});
 			continue;
 		}
-		if (holdsProducts(group)) {
+		// Your products are products, however little evidence they have.
+		if (!group.configured && holdsProducts(group)) {
 			minor.push({ name: group.name, paths, sessions: sessions.size, commits, why: 'holds several products' });
 			continue;
 		}
-		if (sessions.size < params.suggestMinSessions && commits < params.suggestMinCommits) {
+		const little = sessions.size < params.suggestMinSessions && commits < params.suggestMinCommits;
+		if (!group.configured && little) {
 			minor.push({ name: group.name, paths, sessions: sessions.size, commits, why: 'too little evidence' });
 			continue;
 		}
@@ -455,11 +520,12 @@ export function suggestProducts(
 			)
 		].slice(0, SHOWN);
 		const clients = clientsOf(group);
-		const client = clients.size === 1 ? [...clients][0] : undefined;
-		// `org` alone names nothing: `Lemontiger org`.
-		const name = GENERIC.has(norm(group.name)) && client ? `${client} ${group.name}` : group.name;
+		const client = group.configured?.client ?? (clients.size === 1 ? [...clients][0] : undefined);
+		// `org` alone names nothing: `Lemontiger org`. Your products' names stay as you wrote them.
+		const name = !group.configured && GENERIC.has(norm(group.name)) && client ? `${client} ${group.name}` : group.name;
 		const aliases = [
 			...new Set([
+				...(group.configured?.aliases ?? []),
 				...group.units.map((unit) => basename(unit.path)),
 				...[...terms.keys()].filter((word) => norm(word) === norm(group.name) && (terms.get(word) ?? 0) >= 2)
 			])
@@ -512,7 +578,7 @@ export function suggestProducts(
 		products.map((product) => product.client).filter((name): name is string => Boolean(name))
 	);
 	return {
-		note: 'A draft by tigergrid --suggest, guessed from your repos, titles and prompts: edit the names, paths and clients. "evidence" and "minor" are for reading only. The settings file does not read clients and products yet.',
+		note: 'A draft by tigergrid --suggest, guessed from your repos, titles and prompts: edit the names, paths and clients, and copy the products you keep into the settings file\'s "products". Products already there keep their names and clients. "evidence" and "minor" are for reading only.',
 		since,
 		until,
 		sort,

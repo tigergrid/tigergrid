@@ -11,7 +11,7 @@
 | `src/rules/registry.ts`, `params.ts`, `dictionaries.ts` | The rule's wording, its parameters and its name lists |
 | `src/cli.ts` (`--suggest`) | Builds the draft, writes the `.json` and the `.md` |
 
-The draft is a guess for a person to edit. It decides nothing, and the settings file doesn't read clients and products yet.
+The draft is a guess for a person to edit. It decides nothing. Products named in the settings file's `products` (name, and optionally client, aliases and paths) are kept as written and given what matches them; see steps 2, 4 and 6.
 
 ## 1. Data flow: from sources to the draft
 
@@ -47,6 +47,7 @@ flowchart LR
 
     ACT --> SP
     PAR[(rule parameters<br/>from the settings file)] --> SP
+    PRD[(your products<br/>from the settings file)] --> SP
     SP -- Suggestion --> JS[suggest.json<br/>the draft to edit]
     SP -- Suggestion --> SR
     SR --> MD[suggest.md<br/>the draft to read]
@@ -93,6 +94,13 @@ classDiagram
         name
         named: where the name came from
         merged: what joined it
+        configured: your product, if it is one
+    }
+    class ConfiguredProduct {
+        name
+        client?
+        aliases?
+        paths?
     }
     class Suggestion {
         note
@@ -123,6 +131,7 @@ classDiagram
     Session "1" --> "*" Unit : a share of it
     Commit "*" --> "1" Unit : counts for its repo
     Group "1" *-- "*" Unit
+    ConfiguredProduct "1" --> "1" Group : starts one, never joined away
     Group ..> SuggestedProduct : enough evidence
     Group ..> Minor : otherwise
     Suggestion "1" *-- "*" SuggestedProduct
@@ -130,13 +139,13 @@ classDiagram
     SuggestedProduct "1" *-- "1" ProductEvidence
 ```
 
-A **unit** is a place evidence lands on: a repo, or a folder. A **group** is a product in the making: units under one name. A session can be split over several units, each with a share between 0 and 1, so a session that wrote in two repos counts half for each.
+A **unit** is a place evidence lands on: a repo, or a folder. A **group** is a product in the making: units under one name. Each product in the settings file's `products` (a **configured product**) starts a group of its own before any evidence is grouped. A session can be split over several units, each with a share between 0 and 1, so a session that wrote in two repos counts half for each.
 
 ## 3. The steps
 
 ```mermaid
 flowchart LR
-    S1[1 Evidence<br/>onto units] --> S2[2 Group<br/>by stem]
+    S1[1 Evidence<br/>onto units] --> S2[2 Your products,<br/>then group by stem]
     S2 --> S3[3 Name<br/>each group]
     S3 --> S4[4 Join<br/>groups]
     S4 --> S5[5 Split<br/>containers]
@@ -166,7 +175,18 @@ flowchart TD
 
 A folder below a git root counts even when it is no longer a repo or no longer exists, so a product whose repo was moved or deleted keeps its sessions. A session in `~/Downloads` counts nowhere.
 
-### Step 2: grouping by stem
+### Step 2: your products, then grouping by stem
+
+**Your products first.** Each product in the settings file's `products` takes the units below one of its `paths` (the deepest path wins when two products' paths nest) and the units whose folder name is its name or one of its `aliases`, compared without case, `-` or `_`. Those units don't group by stem. Only `name` is required:
+
+```json
+"products": [
+	{ "name": "TigerGrid", "client": "Lemontiger", "aliases": ["TigerTrack"] },
+	{ "name": "Billing", "paths": ["~/work/acme/legacy-invoicing/**"] }
+]
+```
+
+Aliases are how a renamed product keeps its history: with `TigerTrack` as an alias, the old `TigerTrack` group joins TigerGrid in step 4. Paths are for folders whose names say nothing about the product; a path is a folder, written with or without `/**`.
 
 The **stem** of a folder name is the part that names its product: lower case, the first part (split at `-`, `_`, `.`) of three letters or more that isn't like `old`, `new`, `tmp`, `test`, `legacy`, `private`, `copy` or `backup`.
 
@@ -181,7 +201,11 @@ Units with the same stem form one group, wherever they are. A **generic name** (
 
 ```mermaid
 flowchart TD
-    U([unit]) --> ST[stem of its folder name]
+    U([unit]) --> P{below one of<br/>your products' paths?}
+    P -- yes --> YP[that product's group<br/>the deepest path wins]
+    P -- no --> A{folder name is your product's<br/>name or an alias?}
+    A -- yes --> YA[that product's group]
+    A -- no --> ST[stem of its folder name]
     ST --> G{generic or<br/>container name?}
     G -- no --> K1[group key = stem<br/>all flows-like folders together]
     G -- yes --> K2[group key = parent folder + stem<br/>only siblings together]
@@ -200,29 +224,33 @@ flowchart TD
     A -- no --> FN[the folder named like the stem,<br/>else the shortest folder name]
 ```
 
-The draft says where each name came from (`named`), for example “TigerGrid” in titles and prompts (weight 41), or its folder's name.
+Your products aren't named: they keep the name you wrote. The draft says where each name came from (`named`), for example “TigerGrid” in titles and prompts (weight 41), or its folder's name.
 
 ### Step 4: joins
 
-Three joins, in this order. Containers (step 5) take part in none of them.
+Four joins, in this order. Containers (step 5) take part in none of them. Your products keep their names and are never joined into another group.
 
 ```mermaid
 flowchart TD
-    A([groups]) --> J1{same name?<br/>generic names excepted}
+    A([groups]) --> J0{name or stem is your product's<br/>name or an alias?}
+    J0 -- yes --> M0[join your product]
+    J0 -- no --> J1
+    M0 --> J1{same name?<br/>generic names excepted}
     J1 -- yes --> M1[join: same name]
     J1 -- no --> J2
     M1 --> J2{a folder's group holds<br/>all of another group's repos,<br/>and one name contains the other?}
     J2 -- yes --> M2[join into the folder's group<br/>the longer name wins]
     J2 -- no --> J3
-    M2 --> J3{at least suggestJoinPercent<br/>of a group's sessions name<br/>a busier group, more often<br/>than they name their own?}
+    M2 --> J3{at least suggestJoinPercent<br/>of a group's sessions name<br/>a busier group or your product,<br/>more often than their own?}
     J3 -- yes --> M3[join the busier group]
     J3 -- no --> DONE([groups after joins])
     M3 --> DONE
 ```
 
+- **Your product's name or alias.** The group named `TigerTrack` joins TigerGrid when `TigerTrack` is one of its aliases (`TigerTrack (an alias in your settings)`); a group with your product's own name joins it as `same name`.
 - **Same name.** `flows` here and `Flows` there are one product.
 - **Folder holds repos.** `TigerGrid/` holds `grid`; the names nest, so `grid` joins `TigerGrid`. A folder holding `hq` doesn't take it by this rule: `hq` isn't part of `TigerGrid`'s name.
-- **Sessions name it.** If 33 % (the default of `suggestJoinPercent`) of `hq`'s sessions say `TigerGrid` in their title or prompts, and fewer say `hq`, `hq` joins `TigerGrid`. Busier means a higher sessions × 10 + commits; the target's name must have four letters or more. Quiet groups go first, so a chain joins into the busiest.
+- **Sessions name it.** If 33 % (the default of `suggestJoinPercent`) of `hq`'s sessions say `TigerGrid` in their title or prompts, and fewer say `hq`, `hq` joins `TigerGrid`. Busier means a higher sessions × 10 + commits; the target's name must have four letters or more. Quiet groups go first, so a chain joins into the busiest. Your products are targets however quiet they are, and their aliases count as their names: a group whose sessions mostly say `TigerTrack` joins TigerGrid.
 
 Every join is recorded in the product's `merged` evidence, with its reason (`hq (50% of its sessions name “TigerGrid”)`).
 
@@ -245,13 +273,20 @@ flowchart TD
 | `acme/org/strategy/03.Widgets/idea.md` | stays: no product is called Widgets |
 | `acme/org/plan.md` | stays: no folder on its path |
 
+Your products' aliases count as names here, so a renamed product takes its old folders (`00.TigerTrack` → TigerGrid when `TigerTrack` is an alias).
+
 A name must have four letters or more to match by its ending; the longest matching name wins. Matching works with or without numbered folders, and a folder that names no product never founds one: the container's entry lists it under `unclaimed` (up to two folders deep, the 8 with the most writes), so a person can decide. Sessions that wrote nothing in a product folder, and the container's commits, stay with the container.
 
 ### Step 6: products, minor groups and clients
 
 ```mermaid
 flowchart TD
-    G([group after joins and splits]) --> C{container?}
+    G([group after joins and splits]) --> Y{your product?}
+    Y -- yes --> YP[product, whatever its evidence]
+    YP --> YC{client in your settings?}
+    YC -- yes --> PY[client = yours]
+    YC -- no --> CL
+    Y -- no --> C{container?}
     C -- yes --> MC[minor: a container<br/>named with its client, as acme org<br/>with its unclaimed folders]
     C -- no --> O{a folder holding the repos<br/>of two or more other groups?}
     O -- yes --> MO[minor: holds several products<br/>an organisation folder]
@@ -263,7 +298,8 @@ flowchart TD
     CL -- no --> PN[no client]
 ```
 
-- **Client.** The first folder below the git root that holds a product's repos, for example `acme` for `~/code/acme/flows`. A folder whose name contains `archive` is never a client, so an archived copy at `~/code/archive/flows` doesn't keep Flows from being acme's; a repo right in the git root has none. Products whose repos sit under different first folders get no client.
+- **Client.** The first folder below the git root that holds a product's repos, for example `acme` for `~/code/acme/flows`. A folder whose name contains `archive` is never a client, so an archived copy at `~/code/archive/flows` doesn't keep Flows from being acme's; a repo right in the git root has none. Products whose repos sit under different first folders get no client. A product in your settings with a `client` gets that one.
+- **Your products.** They are always products, never minor, even with no evidence in the window. Their name is yours (`named` says “your settings”), their aliases come first, and their paths are yours plus the folders found.
 - **Order.** Products are listed busiest first by the count `--sort` names: `sessions` (the default), `prompts`, `tokens` (fresh tokens), `files` (files written) or `commits`; the other counts break ties, in that order. Minor groups have only sessions and commits, so they sort by commits when `commits` is chosen and by sessions otherwise. The draft records the choice as `sort`, and the report's overview marks the column with ↓.
 - **Prompts and tokens.** Each session's prompts and fresh tokens on its days in the window, times its share in the product, so a session that started before the window counts only its later days.
 - **Aliases.** A product's other folder names, and spellings of its name with a weight of 2 or more.
@@ -300,13 +336,13 @@ sequenceDiagram
     U->>L: options
     L-->>U: activity with titles, writes, terms
     Note over U: window = since to until<br/>the last N weeks
-    U->>S: activity, since, until, home, sort, params
+    U->>S: activity, since, until, home, sort, your products, params
     S-->>U: Suggestion
     U->>FS: file.json
     U->>R: Suggestion, generated, version, params
     R-->>U: Markdown text
     U->>FS: file.md
-    Note over U: the graph is drawn as usual,<br/>the settings file is not touched
+    Note over U: the graph is drawn as usual,<br/>the settings file is only read
 ```
 
 ## 6. The report's sections

@@ -1,3 +1,4 @@
+import type { ConfiguredProduct } from './config';
 import type { Params } from './rules';
 
 /** What “busiest first” means in the draft: the count products are sorted by (`--sort`). */
@@ -11,6 +12,8 @@ export interface SuggestContext {
 	home: string;
 	/** What products are sorted by; sessions when not given. */
 	sort?: SuggestSort;
+	/** The settings file's products: kept as they are, and given what matches them. */
+	products?: ConfiguredProduct[];
 }
 
 /** Why a product was suggested: the numbers and words behind it. */
@@ -38,7 +41,7 @@ export interface ProductEvidence {
 /** One suggested product, shaped like a `products` entry of the settings file plus its evidence. */
 export interface SuggestedProduct {
 	name: string;
-	/** The parent folder its repos share, when they share one that is not the home directory. */
+	/** The settings file's client for it; else the first folder below the git root its repos share. */
 	client?: string;
 	/** Other names it goes by: repo names and spellings seen in titles and prompts. */
 	aliases: string[];

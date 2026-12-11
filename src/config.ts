@@ -5,14 +5,15 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import type { Config } from '../types/config';
+import type { Config, ConfiguredProduct } from '../types/config';
 import type { Params, RulesConfig } from '../types/rules';
 import { asObject } from './json';
 import { PARAMS, paramNames } from './rules/params';
 
 const LIST_KEYS = ['gitRoots', 'authors'] as const;
 const DIR_KEYS = ['claudeDir', 'codexDir'] as const;
-const KEYS: readonly string[] = [...LIST_KEYS, ...DIR_KEYS, 'rules'];
+const KEYS: readonly string[] = [...LIST_KEYS, ...DIR_KEYS, 'rules', 'products'];
+const PRODUCT_KEYS: readonly string[] = ['name', 'client', 'aliases', 'paths'];
 
 /**
  * Where the settings file lives when `--config` isn't given: `$XDG_CONFIG_HOME/tigergrid/config.json`,
@@ -112,10 +113,68 @@ function readRules(value: unknown, fail: (problem: string) => never): RulesConfi
 }
 
 /**
+ * Check the `products` setting: a non-empty list of objects with a `name`, and optionally a
+ * `client`, `aliases` and `paths`. A path is a folder, optionally ending in `/**`; other glob
+ * characters are refused rather than half understood. A name or alias may belong to one product
+ * only, compared without case, `-` or `_`.
+ *
+ * @returns the products, paths absolute and without a trailing `/**`.
+ * Called by: loadConfig.
+ * Calls: asObject, readList, expandPath; throws with the key and the offending value.
+ */
+function readProducts(value: unknown, base: string, fail: (problem: string) => never): ConfiguredProduct[] {
+	if (!Array.isArray(value)) fail(`"products" must be a list of products, got ${JSON.stringify(value)}`);
+	// Checked to be an array just above; its items are checked one by one below.
+	const items = value as unknown[];
+	if (items.length === 0) fail('"products" is an empty list; leave the key out to name no products');
+	// Spelling-free name or alias → the product that has it, to refuse one name for two products.
+	const owners = new Map<string, string>();
+	return items.map((item, index) => {
+		const at = `products[${index}]`;
+		if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+			fail(`"${at}" must be an object, like {"name": "Flows"}, got ${JSON.stringify(item)}`);
+		}
+		const fields = asObject(item);
+		const extra = Object.keys(fields).filter((key) => !PRODUCT_KEYS.includes(key));
+		if (extra.length) fail(`unknown key "${at}.${extra[0]}"; known keys: ${PRODUCT_KEYS.join(', ')}`);
+		const text = (key: string): string | undefined => {
+			const field = fields[key];
+			if (field === undefined) return undefined;
+			if (typeof field !== 'string' || field.trim() === '') {
+				fail(`"${at}.${key}" must be a non-empty string, got ${JSON.stringify(field)}`);
+			}
+			return field;
+		};
+		const name = text('name');
+		if (name === undefined) fail(`"${at}" has no "name"`);
+		const product: ConfiguredProduct = { name };
+		const client = text('client');
+		if (client !== undefined) product.client = client;
+		if (fields.aliases !== undefined) product.aliases = readList(fields.aliases, `${at}.aliases`, fail);
+		if (fields.paths !== undefined) {
+			product.paths = readList(fields.paths, `${at}.paths`, fail).map((path) => {
+				const folder = path.replace(/\/\*\*$/, '').replace(/(.)\/$/, '$1');
+				if (/[*?[\]{}]/.test(folder)) {
+					fail(`"${at}.paths" takes folders, like "~/code/acme/flows/**", got ${JSON.stringify(path)}`);
+				}
+				return expandPath(folder, base);
+			});
+		}
+		for (const alias of [name, ...(product.aliases ?? [])]) {
+			const key = alias.toLowerCase().replace(/[-_]/g, '');
+			const owner = owners.get(key);
+			if (owner !== undefined && owner !== name) fail(`"${alias}" names both "${owner}" and "${name}" in "products"`);
+			owners.set(key, name);
+		}
+		return product;
+	});
+}
+
+/**
  * Read and check the settings file at `path`. A missing file is fine unless `required`
  * (the path came from `--config`). Path settings come back absolute: `~` expanded, relative
  * paths resolved against the file's directory. `claudeDir` and `codexDir` take one path or a
- * list of them and always come back as a list. `rules.params` overrides rule parameters.
+ * list of them and always come back as a list. `rules.params` overrides rule parameters. `products` names products for `--suggest`.
  *
  * @returns the settings the file sets; `{}` for an absent optional file.
  * Called by: cli (main), tests.
@@ -170,5 +229,6 @@ export function loadConfig(path: string, required: boolean): Config {
 		config[key] = dirs.map((dir) => expandPath(dir, base));
 	}
 	if (fields.rules !== undefined) config.rules = readRules(fields.rules, fail);
+	if (fields.products !== undefined) config.products = readProducts(fields.products, base, fail);
 	return config;
 }
