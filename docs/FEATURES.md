@@ -80,6 +80,7 @@ The plan is the two GitHub milestones, [First public release](https://github.com
 | --- | --- |
 | Rules registry | Every rule, parameter and word list in one place (`src/rules/`); the report renders its rules from it, and tests check every rule is implemented and every parameter used |
 | Source contracts | What the parsers read from Claude Code, Codex and git, with redacted real-shape fixtures per version (`src/contracts/`). `bun run contracts` checks this machine's transcripts against them |
+| Codex check | `bun run codex-check` prints, per Codex rollout, whether the loader skips it as an import, whether it is a sub-agent thread, its first timestamp and its record counts |
 | `reference.json` | The registry and contracts as JSON, attached to every release for the docs site |
 
 ### Distribution and trust
@@ -110,7 +111,7 @@ The plan is the two GitHub milestones, [First public release](https://github.com
 | Local history files | ⬜ | Append-only JSONL by month, schema version with migration, atomic writes and a lock; review decisions stored here | [#19](https://github.com/tigergrid/tigergrid/issues/19) |
 | TUI review screen | ⬜ | Accept, reject or reassign suggested links with the keyboard, open diffs with `git show`; decisions stored locally | [#20](https://github.com/tigergrid/tigergrid/issues/20) |
 | Demo dataset and `--help --json` | ⬜ | A built-in fictional dataset for new users, docs and recordings; the flag list as JSON for the CLI reference | [#21](https://github.com/tigergrid/tigergrid/issues/21) |
-| Docs site, `docs.tigergrid.dev` | 🟡 | Reference pages for the rules and source contracts render each release's `reference.json`. Left: guides for every feature, full-text search, CLI examples run against the demo dataset (#21) at build time (perhaps interactive), and a rebuild on every release | – |
+| Docs site, `docs.tigergrid.dev` | 🟡 | Reference pages for the rules and source contracts render each release's `reference.json`. Left: guides for every feature, full-text search, CLI examples run against the demo dataset (#21) at build time (perhaps interactive), and a rebuild on every release | [#32](https://github.com/tigergrid/tigergrid/issues/32) |
 | Homebrew and Windows | ⬜ | A Homebrew tap updated on release; a Windows binary once tested in CI; release notes naming the commit | [#22](https://github.com/tigergrid/tigergrid/issues/22) |
 | Release workflow and install | ✅ | Shipped in v1.1.0 | [#5](https://github.com/tigergrid/tigergrid/issues/5) |
 | Interactive TUI | ✅ | Shipped; the review screen is #20 | [#8](https://github.com/tigergrid/tigergrid/issues/8) |
