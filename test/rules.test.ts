@@ -103,7 +103,7 @@ describe('rendering', () => {
 	test('the report prints every rule of its own and the parameters it was made with', () => {
 		const text = markdownReport(days, machineReport(), { ...META, params: resolveParams({ gapMinutes: 45 }) });
 		for (const rule of RULES.filter((entry) => !entry.command)) expect(text).toContain(`- **${rule.title}**: `);
-		expect(text).not.toContain('Suggested products');
+		expect(text).not.toContain('Suggested projects');
 		expect(text).not.toContain('suggestJoinPercent');
 		expect(text).toContain('unless 45 minutes pass without one');
 		expect(text).toContain('`gapMinutes` 45 minutes (settings file; default 30) · `graceMinutes` 30 minutes ·');

@@ -1,4 +1,4 @@
-import type { SuggestedProduct, Suggestion, SuggestMeta, SuggestSort } from '../types/suggest';
+import type { SuggestedProject, Suggestion, SuggestMeta, SuggestSort } from '../types/suggest';
 import { dayKey, dayKeysBetween } from './days';
 import { fmt } from './grid';
 import { cell, code, count, table } from './markdown';
@@ -6,7 +6,7 @@ import { PARAMS, paramNames } from './rules/params';
 import { renderStatement, RULES } from './rules/registry';
 
 // The `--suggest` draft as a Markdown report, written next to its JSON: an overview table, one
-// section per product with its evidence, what wasn't suggested and why, and the rule that made it.
+// section per project with its evidence, what wasn't suggested and why, and the rule that made it.
 // The JSON is what to edit; this is what to read first.
 
 /** Each sort key's overview column. */
@@ -18,11 +18,11 @@ const SORT_COLUMN: Record<SuggestSort, string> = {
 	commits: 'Commits'
 };
 
-/** How many titles and words a product section shows: the draft's own limit. */
-const PRODUCT_ROWS = 8;
+/** How many titles and words a project section shows: the draft's own limit. */
+const PROJECT_ROWS = 8;
 
 /**
- * Say `1 product` or `2 products`.
+ * Say `1 project` or `2 projects`.
  *
  * @returns the count and the noun.
  * Called by: the section renderers.
@@ -41,36 +41,36 @@ function header(draft: Suggestion, meta: SuggestMeta): string {
 	const minor = draft.minor.length ? `, ${plural(draft.minor.length, 'group')} not suggested` : '';
 	const weeks = Math.ceil(dayKeysBetween(draft.since, draft.until).length / 7);
 	return [
-		'# TigerGrid product suggestions',
+		'# TigerGrid project suggestions',
 		'',
 		`**${draft.since} – ${draft.until}** · generated ${dayKey(meta.generated)} by tigergrid ${meta.version}`,
 		'',
-		`${plural(draft.products.length, 'product')} for ${plural(draft.clients.length, 'client')}${minor}, guessed from the repos sessions wrote in, the folders they ran in, commits, session titles and prompt words. This is a draft: nothing in your settings changed. Edit the JSON next to this file and copy the products you keep into the settings file’s \`products\`; products already there keep their names and clients.`,
+		`${plural(draft.projects.length, 'project')} for ${plural(draft.clients.length, 'client')}${minor}, guessed from the repos sessions wrote in, the folders they ran in, commits, session titles and prompt words. This is a draft: nothing in your settings changed. Edit the JSON next to this file and copy the projects you keep into the settings file’s \`projects\`; projects already there keep their names and clients.`,
 		'',
 		`**All counts cover this window only** (${plural(weeks, 'week')}; \`-w\` widens it): a session counts when it has a day in it, a commit when it was written in it, by its author date. A repo’s older commits don’t count, so a long-lived repo can show far fewer commits here than \`git rev-list --count\`.`
 	].join('\n');
 }
 
 /**
- * The overview: one row per product, busiest first, then the clients with their products.
+ * The overview: one row per project, busiest first, then the clients with their projects.
  *
  * @returns the section's Markdown.
  * Called by: suggestionReport.
  * Calls: table, cell, code, count, plural.
  */
 function overview(draft: Suggestion): string {
-	const rows = draft.products.map((product, index) => [
+	const rows = draft.projects.map((project, index) => [
 		String(index + 1),
-		`[${cell(product.name)}](#${anchor(product, index)})`,
-		product.client ? cell(product.client) : '–',
-		count(product.evidence.sessions),
-		count(product.evidence.prompts),
-		fmt(product.evidence.tokens),
-		count(product.evidence.writes),
-		count(product.evidence.commits),
-		count(product.paths.length)
+		`[${cell(project.name)}](#${anchor(project, index)})`,
+		project.client ? cell(project.client) : '–',
+		count(project.evidence.sessions),
+		count(project.evidence.prompts),
+		fmt(project.evidence.tokens),
+		count(project.evidence.writes),
+		count(project.evidence.commits),
+		count(project.paths.length)
 	]);
-	// The column the products are sorted by carries an arrow.
+	// The column the projects are sorted by carries an arrow.
 	const columns = (['sessions', 'prompts', 'tokens', 'files', 'commits'] as const).map((key) =>
 		key === draft.sort ? `${SORT_COLUMN[key]} ↓` : SORT_COLUMN[key]
 	);
@@ -80,54 +80,54 @@ function overview(draft: Suggestion): string {
 		`Sorted by ${SORT_COLUMN[draft.sort].toLowerCase()}, busiest first; the other counts break ties. \`--sort sessions|prompts|tokens|files|commits\` changes it.`,
 		'',
 		table(
-			['#', 'Product', 'Client', ...columns, 'Paths'],
+			['#', 'Project', 'Client', ...columns, 'Paths'],
 			[true, false, false, true, true, true, true, true, true],
 			rows
 		)
 	];
 	if (draft.clients.length) {
 		const clients = draft.clients.map(({ name }) => {
-			const products = draft.products.filter((product) => product.client === name).length;
-			return `${code(name)} (${plural(products, 'product')})`;
+			const projects = draft.projects.filter((project) => project.client === name).length;
+			return `${code(name)} (${plural(projects, 'project')})`;
 		});
 		lines.push(
 			'',
-			`**Clients:** ${clients.join(' · ')}. A client is the first folder below a git root that holds all of a product’s repos.`
+			`**Clients:** ${clients.join(' · ')}. A client is the first folder below a git root that holds all of a project’s repos.`
 		);
 	}
 	return lines.join('\n');
 }
 
 /**
- * The heading anchor of a product's section: its number and name, as GitHub slugs headings.
+ * The heading anchor of a project's section: its number and name, as GitHub slugs headings.
  *
  * @returns e.g. `3-tigergrid`.
- * Called by: overview, productSection.
+ * Called by: overview, projectSection.
  * Calls: nothing.
  */
-const anchor = (product: SuggestedProduct, index: number): string =>
-	`${index + 1}-${product.name}`
+const anchor = (project: SuggestedProject, index: number): string =>
+	`${index + 1}-${project.name}`
 		.toLowerCase()
 		.replace(/[^\p{L}\p{N}\s-]/gu, '')
 		.replace(/\s/g, '-');
 
 /**
- * One product: its client, aliases and naming, then its paths with their evidence, its busiest
+ * One project: its client, aliases and naming, then its paths with their evidence, its busiest
  * titles and its most distinctive words.
  *
  * @returns the section's Markdown.
  * Called by: suggestionReport.
  * Calls: cell, code, count, table, plural.
  */
-function productSection(product: SuggestedProduct, index: number): string {
-	const { evidence } = product;
+function projectSection(project: SuggestedProject, index: number): string {
+	const { evidence } = project;
 	const facts = [
-		`**Client:** ${product.client ? code(product.client) : 'none (its repos sit under different folders)'}`,
+		`**Client:** ${project.client ? code(project.client) : 'none (its repos sit under different folders)'}`,
 		`**Named after:** ${cell(evidence.named)}`
 	];
-	if (product.aliases.length) facts.push(`**Aliases:** ${product.aliases.map(code).join(', ')}`);
+	if (project.aliases.length) facts.push(`**Aliases:** ${project.aliases.map(code).join(', ')}`);
 	const lines = [
-		`### ${index + 1}. ${cell(product.name)}`,
+		`### ${index + 1}. ${cell(project.name)}`,
 		'',
 		facts.join(' · '),
 		'',
@@ -151,7 +151,7 @@ function productSection(product: SuggestedProduct, index: number): string {
 			'',
 			'**Busiest sessions:**',
 			'',
-			...evidence.titles.slice(0, PRODUCT_ROWS).map((title) => `- ${cell(title)}`)
+			...evidence.titles.slice(0, PROJECT_ROWS).map((title) => `- ${cell(title)}`)
 		);
 	}
 	if (evidence.terms.length) lines.push('', `**Distinctive words:** ${evidence.terms.map(code).join(', ')}`);
@@ -159,10 +159,10 @@ function productSection(product: SuggestedProduct, index: number): string {
 }
 
 /**
- * The groups not suggested as products, with the reason, then each container's folders whose files
- * no product claimed.
+ * The groups not suggested as projects, with the reason, then each container's folders whose files
+ * no project claimed.
  *
- * @returns the section's Markdown; empty when every group became a product.
+ * @returns the section's Markdown; empty when every group became a project.
  * Called by: suggestionReport.
  * Calls: table, cell, code, count.
  */
@@ -188,7 +188,7 @@ function minorSection(draft: Suggestion): string {
 			'',
 			`### Unclaimed folders in ${cell(entry.name)}`,
 			'',
-			'Files written here name no product on their path. If a folder is a product, add it to the draft yourself.',
+			'Files written here name no project on their path. If a folder is a project, add it to the draft yourself.',
 			'',
 			table(
 				['Folder', 'Files written'],
@@ -220,7 +220,7 @@ function ruleSection(meta: SuggestMeta): string {
 		})
 		.join(' · ');
 	return [
-		'## How products were suggested',
+		'## How projects were suggested',
 		'',
 		...rules.map((rule) => `- **${rule.title}**: ${renderStatement(rule, meta.params)}`),
 		'',
@@ -235,13 +235,13 @@ function ruleSection(meta: SuggestMeta): string {
  *
  * @returns the report, ending in a newline.
  * Called by: cli (`--suggest`), tests.
- * Calls: header, overview, productSection, minorSection, ruleSection.
+ * Calls: header, overview, projectSection, minorSection, ruleSection.
  */
 export function suggestionReport(draft: Suggestion, meta: SuggestMeta): string {
 	const sections = [
 		header(draft, meta),
 		overview(draft),
-		['## Products', ...draft.products.map(productSection)].join('\n\n'),
+		['## Projects', ...draft.projects.map(projectSection)].join('\n\n'),
 		minorSection(draft),
 		ruleSection(meta)
 	];

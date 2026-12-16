@@ -40,27 +40,27 @@ The plan is the two GitHub milestones, [First public release](https://github.com
 | JSON | `--json`: per day, sessions, prompts, tokens, commits and projects |
 | CSV | `--csv`: one row per day, quiet days as zeros, per-tool columns |
 | Markdown report | `--md`: what was scanned, summary, month by month, the 12 busiest projects with repos, models, issues, sessions and commits, tokens per model, and every rule with the parameter values used. [REPORT.md](REPORT.md) |
-| Suggested products | `--suggest`: a draft of clients and products with the evidence for each, as JSON and Markdown, sorted by `--sort`. [SUGGEST.md](SUGGEST.md) |
+| Suggested projects | `--suggest`: a draft of clients and projects with the evidence for each, as JSON and Markdown, sorted by `--sort`. [SUGGEST.md](SUGGEST.md) |
 
 ### Linking (Markdown report)
 
 | Feature | What it does |
 | --- | --- |
-| Session → project | The folder a session ran in, up to the innermost repo; a folder holding repos is one project. Folders since moved or deleted show as "no longer on disk" |
+| Session → project | The folder a session ran in, up to the innermost repo; a folder holding repos is one project. These folder projects are separate from the `projects` in your settings file. Folders since moved or deleted show as "no longer on disk" |
 | Commit → session | Author time while the session was active (`gapMinutes`, 30), or up to `graceMinutes` (30) after, in the commit's repo or a folder above it; the deepest folder wins |
 | Issue references | `#12`, `GH-12`, `owner/repo#12` and issue URLs in commit messages |
 | Lines added and removed | One `git log --shortstat` pass over the window's repos, for the report only |
 
-### Suggested products
+### Suggested projects
 
 | Feature | What it does |
 | --- | --- |
 | Evidence onto repos | A session counts for the repos it wrote in, by share of its writes, else for its folder; commits for their repo |
 | Grouping and naming | Folder-name stems group repos (generic names like `api` only with siblings); names take the spelling titles and prompts use, CamelCase first |
-| Containers | `org`, `docs`, `notes` and the like are split by the product folders on each written path (`02.TigerFlows` → Flows); unclaimed folders are listed |
-| Joins | Same name; a folder and the repos it holds when the names nest; a product whose sessions name a busier one (`suggestJoinPercent`, 33) |
+| Containers | `org`, `docs`, `notes` and the like are split by the project folders on each written path (`02.TigerFlows` → Flows); unclaimed folders are listed |
+| Joins | Same name; a folder and the repos it holds when the names nest; a project whose sessions name a busier one (`suggestJoinPercent`, 33) |
 | Clients | The first folder below the git root, archive folders aside |
-| Your products | `products` in the settings file: a name, and optionally a client, aliases and paths. Kept as written, given what matches them, never minor. An alias takes over a renamed product's history |
+| Your projects | `projects` in the settings file: a name, and optionally a client, aliases and paths. Kept as written, given what matches them, never minor. An alias takes over a renamed project's history |
 
 ### Interactive TUI
 
@@ -70,7 +70,7 @@ The plan is the two GitHub milestones, [First public release](https://github.com
 
 | Feature | What it does |
 | --- | --- |
-| Settings file | `~/.config/tigergrid/config.json` (or `$XDG_CONFIG_HOME`, or `--config`): `gitRoots`, `authors`, `claudeDir`, `codexDir`, `rules`, `products`. A flag beats the file, the file beats the default |
+| Settings file | `~/.config/tigergrid/config.json` (or `$XDG_CONFIG_HOME`, or `--config`): `gitRoots`, `authors`, `claudeDir`, `codexDir`, `rules`, `projects`. A flag beats the file, the file beats the default |
 | Rule parameters | `rules.params` overrides `gapMinutes`, `graceMinutes`, `repoScanDepth`, `shortIdLength` and the three `--suggest` thresholds |
 | Strict checks | Broken JSON, an unknown key or a wrong value stops the run with the file and key named; nothing is silently ignored |
 
@@ -129,7 +129,7 @@ The milestone [First public release](https://github.com/tigergrid/tigergrid/mile
 | Threads and sessions | A transcript is a thread; a session is one sitting of it, cut at `gapMinutes` and midnight | – |
 | Gap calibration | A diagnostic of inter-prompt gaps, to set `gapMinutes` from measurement | – |
 | Work blocks | Overlapping sessions of one person merged, so parallel agents are never summed | – |
-| Clients and task categories | `clients` and `taskCategories` in the settings file, next to `products` | – |
-| Labeller | Each session labelled with a product, client and task categories, from paths first, then words, with its evidence; unlabelled below a threshold | – |
-| Products in the report | Product and client sections next to folder projects, with category shares | – |
+| Clients and task categories | `clients` and `taskCategories` in the settings file, next to `projects` | – |
+| Labeller | Each session labelled with a project, client and task categories, from paths first, then words, with its evidence; unlabelled below a threshold | – |
+| Your projects in the report | A section per project from the settings file and per client, next to the folder projects, with category shares | – |
 | Labelling evaluation | Precision and recall on hand-labelled sessions, to choose the thresholds | – |

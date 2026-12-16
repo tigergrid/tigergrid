@@ -23,7 +23,7 @@ import {
 import { barsWidth, bold, cellWidth, dim, isCellStyle, renderBars, renderGrid } from './render/terminal';
 import { detectTheme, isTerminalTheme } from './render/theme';
 import { resolveParams } from './rules/params';
-import { SUGGEST_SORTS, suggestProducts } from './suggest';
+import { SUGGEST_SORTS, suggestProjects } from './suggest';
 import { suggestionReport } from './suggest-report';
 import pkg from '../package.json';
 
@@ -48,11 +48,11 @@ Usage: tigergrid [options]
       --svg <file>      also write an embeddable SVG
       --md <file>       also write a Markdown report of the window: totals, months, and
                         projects with their repos, sessions and commits (plus its SVG)
-      --suggest <file>  also write a draft of the settings file's clients and products,
+      --suggest <file>  also write a draft of the settings file's clients and projects,
                         guessed from the window's repos, titles and prompts, with evidence
                         (plus a Markdown report of it next to the file)
       --sort <count>    with --suggest: sessions | prompts | tokens | files | commits,
-                        the count products are sorted by, busiest first  (default: sessions)
+                        the count projects are sorted by, busiest first  (default: sessions)
       --json            print per-day data as JSON instead of the graph
       --csv             print every day in the window as CSV instead of the graph
       --cells <style>   matrix | wide                                (default: matrix)
@@ -264,14 +264,14 @@ async function main() {
 	if (args.suggest) {
 		const params = sources.params ?? resolveParams();
 		const sort = SUGGEST_SORTS.find((key) => key === args.sort) ?? 'sessions';
-		const context = { since, until, home: homedir(), sort, products: config.products };
-		const draft = suggestProducts(activity, context, params);
+		const context = { since, until, home: homedir(), sort, projects: config.projects };
+		const draft = suggestProjects(activity, context, params);
 		const file = expandPath(args.suggest, process.cwd());
 		// The report sits next to the JSON: `suggest.json` → `suggest.md`.
 		const report = `${file.replace(/\.json$/i, '')}.md`;
 		await writeFile(file, `${JSON.stringify(draft, null, '\t')}\n`);
 		await writeFile(report, suggestionReport(draft, { generated: new Date(), version: pkg.version, params }));
-		const counts = `${draft.products.length} products, ${draft.clients.length} clients`;
+		const counts = `${draft.projects.length} projects, ${draft.clients.length} clients`;
 		console.log(dim(`  wrote ${file} and ${report}: a draft with ${counts}; nothing was changed in your settings`));
 	}
 	console.log();

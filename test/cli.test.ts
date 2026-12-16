@@ -254,7 +254,7 @@ describe('config file', () => {
 		const result = cli('--config', path, ...FIXTURE_ARGS);
 		expect(result.code).toBe(1);
 		expect(result.stderr.trim()).toBe(
-			`tigergrid: config ${path}: unknown key "gitRoot"; known keys: gitRoots, authors, claudeDir, codexDir, rules, products`
+			`tigergrid: config ${path}: unknown key "gitRoot"; known keys: gitRoots, authors, claudeDir, codexDir, rules, projects`
 		);
 		expect(result.stdout).toBe('');
 	});
@@ -336,7 +336,7 @@ describe('--suggest', () => {
 
 	test('writes a Markdown report next to the draft', () => {
 		const report = readFileSync(join(out, 'suggest.md'), 'utf8');
-		expect(report).toStartWith('# TigerGrid product suggestions');
+		expect(report).toStartWith('# TigerGrid project suggestions');
 		expect(report).toContain('## Overview');
 		expect(report).toContain('## Not suggested');
 	});
@@ -344,7 +344,7 @@ describe('--suggest', () => {
 	test('writes a draft, changes nothing else, and still draws the graph', () => {
 		expect(code).toBe(0);
 		expect(stdout).toContain(
-			`wrote ${file} and ${join(out, 'suggest.md')}: a draft with 0 products, 0 clients; nothing was changed in your settings`
+			`wrote ${file} and ${join(out, 'suggest.md')}: a draft with 0 projects, 0 clients; nothing was changed in your settings`
 		);
 		expect(stdout).toContain('in the last 520 weeks');
 		// Our own --suggest output, whose shape types/suggest.ts defines.

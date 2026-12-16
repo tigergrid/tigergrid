@@ -3,9 +3,9 @@ import type { Activity, Commit, Session } from '../types/activity';
 import { emptyActivity } from '../src/activity';
 import { DEFAULT_PARAMS } from '../src/rules/params';
 import { patchedPaths } from '../src/sources/codex';
-import { stemOf, suggestProducts } from '../src/suggest';
+import { stemOf, suggestProjects } from '../src/suggest';
 
-// --suggest drafts products from evidence (rule suggest.product). A small fictional machine: one
+// --suggest drafts projects from evidence (rule suggest.project). A small fictional machine: one
 // client folder with two flows repos and an org repo (a container with numbered strategy folders),
 // a second client with its own org repo, a TigerGrid folder holding grid and hq, a one-commit
 // experiment, and a session in ~/Downloads.
@@ -68,7 +68,7 @@ function machine(): Activity {
 	const sessions = [
 		migration,
 		session(`${CODE}/acme/flows-cloud`, { title: 'Deploy flows cloud', words: ['flows', 'deploy'] }),
-		// One file goes to Flows; the other two name no product and stay with the container.
+		// One file goes to Flows; the other two name no project and stay with the container.
 		session(`${CODE}/acme/org`, {
 			title: 'Roadmap review',
 			writes: [
@@ -95,8 +95,8 @@ function machine(): Activity {
 	return activity;
 }
 
-const draft = suggestProducts(machine(), { since: '2026-11-01', until: '2026-12-31', home: HOME });
-const product = (name: string) => draft.products.find((entry) => entry.name === name);
+const draft = suggestProjects(machine(), { since: '2026-11-01', until: '2026-12-31', home: HOME });
+const project = (name: string) => draft.projects.find((entry) => entry.name === name);
 
 describe('stemOf', () => {
 	test('the first telling part of a folder name', () => {
@@ -108,16 +108,16 @@ describe('stemOf', () => {
 	});
 });
 
-describe('suggestProducts', () => {
-	test('repos whose names start alike are one product, named as its titles spell it', () => {
-		const flows = product('Flows');
+describe('suggestProjects', () => {
+	test('repos whose names start alike are one project, named as its titles spell it', () => {
+		const flows = project('Flows');
 		expect(flows?.paths).toContain('~/code/acme/flows-cloud/**');
 		expect(flows?.paths).toContain('~/code/acme/flows/**');
 		expect(flows?.client).toBe('acme');
 	});
 
-	test('a generic-named repo is a container: its files go to the products its folders name', () => {
-		const flows = product('Flows');
+	test('a generic-named repo is a container: its files go to the projects its folders name', () => {
+		const flows = project('Flows');
 		expect(flows?.paths).toContain('~/code/acme/org/Strategy_26/02.TigerFlows/**');
 		// The roadmap session counts a third for Flows: one of its three files.
 		expect(flows?.evidence).toMatchObject({ sessions: 3, commits: 4, writes: 2 });
@@ -125,21 +125,21 @@ describe('suggestProducts', () => {
 		expect(flows?.evidence).toMatchObject({ prompts: 7, tokens: 233 });
 		expect(flows?.evidence.titles).toContain('Roadmap review');
 		const minor = Object.fromEntries(draft.minor.map((entry) => [entry.name, entry]));
-		// A folder naming no product founds none; the container lists it for a person to judge.
-		expect(draft.products.map((entry) => entry.name)).not.toContain('Widgets');
+		// A folder naming no project founds none; the container lists it for a person to judge.
+		expect(draft.projects.map((entry) => entry.name)).not.toContain('Widgets');
 		expect(minor['acme org']?.unclaimed).toEqual([
 			{ folder: '.', writes: 1 },
 			{ folder: 'Strategy_26/03.Widgets', writes: 1 }
 		]);
-		// The containers keep the rest, carry their client's name, and are not products.
+		// The containers keep the rest, carry their client's name, and are not projects.
 		expect(minor['acme org']).toMatchObject({ sessions: 2, commits: 0 });
 		expect(minor['globex org']).toMatchObject({ sessions: 0, commits: 6 });
 		expect(minor['acme org']?.why).toStartWith('a container');
-		expect(draft.products.map((entry) => entry.name)).not.toContain('acme org');
+		expect(draft.projects.map((entry) => entry.name)).not.toContain('acme org');
 	});
 
 	test('a folder takes in the repos it holds when the names agree; sessions naming it join it', () => {
-		const grid = product('TigerGrid');
+		const grid = project('TigerGrid');
 		expect(grid?.paths).toEqual(['~/code/TigerGrid/**', '~/code/TigerGrid/grid/**', '~/code/TigerGrid/hq/**']);
 		expect(grid?.client).toBe('TigerGrid');
 		expect(grid?.evidence.merged.some((line) => line.startsWith('hq (50% of its sessions name'))).toBe(true);
@@ -154,50 +154,50 @@ describe('suggestProducts', () => {
 			commits: 1,
 			why: 'too little evidence'
 		});
-		expect(draft.products.flatMap((entry) => entry.evidence.titles)).not.toContain('Upgrade system');
+		expect(draft.projects.flatMap((entry) => entry.evidence.titles)).not.toContain('Upgrade system');
 	});
 
-	test('clients are the products’ first folders; the busiest product comes first', () => {
+	test('clients are the projects’ first folders; the busiest project comes first', () => {
 		expect(draft.clients).toEqual([{ name: 'TigerGrid' }, { name: 'acme' }]);
-		expect(draft.products[0]?.name).toBe('TigerGrid');
+		expect(draft.projects[0]?.name).toBe('TigerGrid');
 	});
 
-	test('products sort by the chosen count, the others breaking ties', () => {
+	test('projects sort by the chosen count, the others breaking ties', () => {
 		expect(draft.sort).toBe('sessions');
-		const byCommits = suggestProducts(machine(), {
+		const byCommits = suggestProjects(machine(), {
 			since: '2026-11-01',
 			until: '2026-12-31',
 			home: HOME,
 			sort: 'commits'
 		});
 		expect(byCommits.sort).toBe('commits');
-		const commits = byCommits.products.map((entry) => entry.evidence.commits);
+		const commits = byCommits.projects.map((entry) => entry.evidence.commits);
 		expect(commits).toEqual([...commits].sort((left, right) => right - left));
-		const byTokens = suggestProducts(machine(), {
+		const byTokens = suggestProjects(machine(), {
 			since: '2026-11-01',
 			until: '2026-12-31',
 			home: HOME,
 			sort: 'tokens'
 		});
-		const tokens = byTokens.products.map((entry) => entry.evidence.tokens);
+		const tokens = byTokens.projects.map((entry) => entry.evidence.tokens);
 		expect(tokens).toEqual([...tokens].sort((left, right) => right - left));
-		const byFiles = suggestProducts(machine(), { since: '2026-11-01', until: '2026-12-31', home: HOME, sort: 'files' });
-		const files = byFiles.products.map((entry) => entry.evidence.writes);
+		const byFiles = suggestProjects(machine(), { since: '2026-11-01', until: '2026-12-31', home: HOME, sort: 'files' });
+		const files = byFiles.projects.map((entry) => entry.evidence.writes);
 		expect(files).toEqual([...files].sort((left, right) => right - left));
-		// The fixture's busiest product by sessions is not its busiest by commits.
-		expect(byCommits.products[0]?.name).not.toBe(draft.products[0]?.name);
+		// The fixture's busiest project by sessions is not its busiest by commits.
+		expect(byCommits.projects[0]?.name).not.toBe(draft.projects[0]?.name);
 	});
 
-	test('a product from the settings takes the groups its aliases name, and its client wins', () => {
+	test('a project from the settings takes the groups its aliases name, and its client wins', () => {
 		// Flows was renamed Lattice and moved to globex.
-		const renamed = suggestProducts(machine(), {
+		const renamed = suggestProjects(machine(), {
 			since: '2026-11-01',
 			until: '2026-12-31',
 			home: HOME,
-			products: [{ name: 'Lattice', client: 'globex', aliases: ['Flows'] }]
+			projects: [{ name: 'Lattice', client: 'globex', aliases: ['Flows'] }]
 		});
-		const lattice = renamed.products.find((entry) => entry.name === 'Lattice');
-		expect(renamed.products.map((entry) => entry.name)).not.toContain('Flows');
+		const lattice = renamed.projects.find((entry) => entry.name === 'Lattice');
+		expect(renamed.projects.map((entry) => entry.name)).not.toContain('Flows');
 		expect(lattice?.client).toBe('globex');
 		expect(lattice?.aliases).toContain('Flows');
 		// The same evidence Flows had, the container's TigerFlows folder included.
@@ -208,32 +208,32 @@ describe('suggestProducts', () => {
 		expect(renamed.clients).toContainEqual({ name: 'globex' });
 	});
 
-	test('a product from the settings is never minor or joined away; its paths and folder names claim repos', () => {
-		const mine = suggestProducts(machine(), {
+	test('a project from the settings is never minor or joined away; its paths and folder names claim repos', () => {
+		const mine = suggestProjects(machine(), {
 			since: '2026-11-01',
 			until: '2026-12-31',
 			home: HOME,
-			products: [{ name: 'Scratchpad', paths: [`${CODE}/scratch`] }, { name: 'HQ' }, { name: 'Ghost' }]
+			projects: [{ name: 'Scratchpad', paths: [`${CODE}/scratch`] }, { name: 'HQ' }, { name: 'Ghost' }]
 		});
-		const named = (name: string) => mine.products.find((entry) => entry.name === name);
-		// One commit would make scratch minor; named in the settings, it is a product.
+		const named = (name: string) => mine.projects.find((entry) => entry.name === name);
+		// One commit would make scratch minor; named in the settings, it is a project.
 		expect(named('Scratchpad')).toMatchObject({ paths: ['~/code/scratch/**'], evidence: { commits: 1 } });
 		expect(mine.minor.map((entry) => entry.name)).not.toContain('scratch');
 		// The hq folder is HQ's by its name, so its sessions naming TigerGrid no longer join it there.
 		expect(named('HQ')?.paths).toEqual(['~/code/TigerGrid/hq/**']);
 		expect(named('HQ')?.evidence.sessions).toBe(2);
 		expect(named('TigerGrid')?.paths).not.toContain('~/code/TigerGrid/hq/**');
-		// A product without evidence in the window is still listed.
+		// A project without evidence in the window is still listed.
 		expect(named('Ghost')?.evidence).toMatchObject({ sessions: 0, commits: 0 });
 	});
 
 	test('a higher join share keeps hq apart', () => {
-		const strict = suggestProducts(
+		const strict = suggestProjects(
 			machine(),
 			{ since: '2026-11-01', until: '2026-12-31', home: HOME },
 			{ ...DEFAULT_PARAMS, suggestJoinPercent: 100, suggestMinSessions: 1 }
 		);
-		expect(strict.products.map((entry) => entry.name)).toContain('hq');
+		expect(strict.projects.map((entry) => entry.name)).toContain('hq');
 	});
 });
 

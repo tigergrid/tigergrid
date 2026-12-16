@@ -1,4 +1,4 @@
-// Words counted from prompts and titles: the text evidence for naming products. Only counts are
+// Words counted from prompts and titles: the text evidence for naming projects. Only counts are
 // kept, never the text.
 
 /** A word: a letter, then letters or digits, with `-` or `_` allowed inside (`flows-cloud`). */

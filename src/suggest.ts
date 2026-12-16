@@ -1,24 +1,24 @@
 import { basename, dirname, join as joinPath, relative, sep } from 'node:path';
 import type { Activity, Session } from '../types/activity';
-import type { ConfiguredProduct } from '../types/config';
+import type { ConfiguredProject } from '../types/config';
 import type { Params } from '../types/rules';
-import type { SuggestContext, SuggestedProduct, SuggestSort, Suggestion } from '../types/suggest';
+import type { SuggestContext, SuggestedProject, SuggestSort, Suggestion } from '../types/suggest';
 import { inside } from './projects';
 import { LISTS } from './rules/dictionaries';
 import { DEFAULT_PARAMS } from './rules/params';
 import { wordsOf } from './terms';
 
-// `--suggest`: a first draft of the settings file's clients and products, from the evidence the
+// `--suggest`: a first draft of the settings file's clients and projects, from the evidence the
 // loaders keep — the files sessions wrote, the folders they ran in, commits, titles and prompt
 // words. Nothing here decides anything: it writes a draft with its evidence for a person to edit.
 
 /** A title says more about a session than one prompt word does. */
 const TITLE_WEIGHT = 3;
 
-/** How many titles and distinctive words a product's evidence lists. */
+/** How many titles and distinctive words a project's evidence lists. */
 const SHOWN = 8;
 
-/** Leading folder-name parts that say nothing about the product: `OLD_steps` is `steps`. */
+/** Leading folder-name parts that say nothing about the project: `OLD_steps` is `steps`. */
 const STEM_SKIP = new Set(['old', 'new', 'tmp', 'temp', 'test', 'tests', 'legacy', 'private', 'copy', 'backup']);
 
 const GENERIC = new Set(LISTS.genericNames.items);
@@ -42,24 +42,24 @@ interface Unit {
 	commits: number;
 }
 
-/** Units under one name: a product in the making. */
+/** Units under one name: a project in the making. */
 interface Group {
 	stem: string;
 	units: Unit[];
 	name: string;
 	named: string;
 	merged: string[];
-	/** The settings file's product this group is: it keeps its name and is never joined away. */
-	configured?: ConfiguredProduct;
+	/** The settings file's project this group is: it keeps its name and is never joined away. */
+	configured?: ConfiguredProject;
 }
 
 /**
- * The part of a folder name that names its product: lower case, the first part (split at `-`,
+ * The part of a folder name that names its project: lower case, the first part (split at `-`,
  * `_`, `.`) of three letters or more that isn't like `old` (`flows-cloud` is `flows`,
  * `ai-citations` is `citations`, `OLD_steps` is `steps`).
  *
  * @returns the stem; the whole name lower-cased when no part qualifies.
- * Called by: suggestProducts, tests.
+ * Called by: suggestProjects, tests.
  * Calls: nothing.
  */
 export function stemOf(folder: string): string {
@@ -80,7 +80,7 @@ const casing = (word: string): number => {
  * Add up a map's values.
  *
  * @returns the sum.
- * Called by: suggestProducts and its helpers.
+ * Called by: suggestProjects and its helpers.
  * Calls: nothing.
  */
 const total = <K>(counts: Map<K, number>): number => [...counts.values()].reduce((sum, count) => sum + count, 0);
@@ -89,7 +89,7 @@ const total = <K>(counts: Map<K, number>): number => [...counts.values()].reduce
  * A session's prompts or fresh tokens on its days in the window.
  *
  * @returns the sum.
- * Called by: suggestProducts.
+ * Called by: suggestProjects.
  * Calls: nothing.
  */
 const windowSum = (session: Session, since: string, until: string, field: 'prompts' | 'tokens'): number =>
@@ -99,7 +99,7 @@ const windowSum = (session: Session, since: string, until: string, field: 'promp
  * A group's sessions with their shares summed over its units.
  *
  * @returns session → the share of it that falls in the group.
- * Called by: suggestProducts and its helpers.
+ * Called by: suggestProjects and its helpers.
  * Calls: nothing.
  */
 function sessionsOf(group: Group): Map<Session, number> {
@@ -114,7 +114,7 @@ function sessionsOf(group: Group): Map<Session, number> {
  * A group's words, weighted by each session's share: a prompt word once, a title word three times.
  *
  * @returns word (case kept) → weight.
- * Called by: suggestProducts, nameOf.
+ * Called by: suggestProjects, nameOf.
  * Calls: sessionsOf, wordsOf.
  */
 function termsOf(group: Group): Map<string, number> {
@@ -131,7 +131,7 @@ function termsOf(group: Group): Map<string, number> {
  * The share of a group's sessions whose title or prompts use `word`, in any spelling.
  *
  * @returns 0–1; 0 for a group without sessions.
- * Called by: suggestProducts.
+ * Called by: suggestProjects.
  * Calls: sessionsOf, wordsOf, norm.
  */
 function presence(group: Group, word: string): number {
@@ -144,11 +144,11 @@ function presence(group: Group, word: string): number {
 }
 
 /**
- * The names a group answers to, compared without spelling: a settings product's name and its
+ * The names a group answers to, compared without spelling: a settings project's name and its
  * aliases, else the group's own name.
  *
  * @returns the spelling-free names.
- * Called by: suggestProducts.
+ * Called by: suggestProjects.
  * Calls: norm.
  */
 function namesOf(group: Group): string[] {
@@ -162,7 +162,7 @@ function namesOf(group: Group): string[] {
  * way it is most often written, CamelCase first; else its busiest folder's name.
  *
  * @returns the name and where it came from.
- * Called by: suggestProducts.
+ * Called by: suggestProjects.
  * Calls: termsOf, norm, casing, total, basename.
  */
 function nameOf(group: Group): { name: string; named: string } {
@@ -196,17 +196,17 @@ function nameOf(group: Group): { name: string; named: string } {
 }
 
 /**
- * Suggest clients and products from the window's evidence (rule suggest.product):
+ * Suggest clients and projects from the window's evidence (rule suggest.project):
  * 1. A session's evidence falls on the repos it wrote files in, by share of its writes (a write
  *    outside any repo counts for the session's folder when it is inside it); one that wrote none
  *    counts for its folder: its innermost repo, else the folder itself when it holds repos or lies
  *    below a scan root (a workspace, even one that is gone). Each commit counts for its repo.
- * 2. The settings file's products (context.products) take the repos and folders below their paths,
+ * 2. The settings file's projects (context.projects) take the repos and folders below their paths,
  *    the deepest path winning, and those named like them or an alias. Of the rest, repos and folders
  *    whose names have the same stem form one group; a generic name (`org`, `docs`) groups only with
  *    its siblings.
- * 3. Each group is named after its stem (nameOf); a settings product keeps its name. A group named
- *    like a settings product or one of its aliases joins it. Settings products never join another
+ * 3. Each group is named after its stem (nameOf); a settings project keeps its name. A group named
+ *    like a settings project or one of its aliases joins it. Settings projects never join another
  *    group, are never minor, and their client, when given, wins.
  * 4. Groups with the same name join, unless the name is generic; a folder's group takes in the groups of the repos it holds
  *    when one name contains the other (`TigerGrid` holds `grid`); then a group joins a busier one
@@ -214,20 +214,20 @@ function nameOf(group: Group): { name: string; named: string } {
  * 5. A repo named like `org` or `docs` (containerNames) is a container (it takes part in no join): a file
  *    written in it counts for the group named by the shallowest folder on its path that is the
  *    group's name or stem or ends with it (`02.TigerFlows` → Flows). The rest stays with the
- *    container, whose entry lists the folders no product claimed.
+ *    container, whose entry lists the folders no project claimed.
  * 6. A group with fewer than `suggestMinSessions` sessions and `suggestMinCommits` commits, or a
  *    container, or a folder holding the repos of two or more other groups (an organisation), is
  *    listed as minor.
- *    A product's client is the first folder below the scan root that holds its repos, when they
+ *    A project's client is the first folder below the scan root that holds its repos, when they
  *    share one that isn't an archive; a container's name gets its client in front (`Acme org`).
  *
- * Implements rule: suggest.product
+ * Implements rule: suggest.project
  *
- * @returns the draft, busiest product first.
+ * @returns the draft, busiest project first.
  * Called by: cli (`--suggest`), tests.
  * Calls: inside, stemOf, nameOf, namesOf, termsOf, presence, sessionsOf, windowSum, total, norm, relative, dirname, basename.
  */
-export function suggestProducts(
+export function suggestProjects(
 	activity: Activity,
 	context: SuggestContext,
 	params: Params = DEFAULT_PARAMS
@@ -279,16 +279,16 @@ export function suggestProducts(
 		if (commit.day >= since && commit.day <= until) unitAt(commit.repo).commits++;
 	}
 
-	// 2. Your products take what is theirs: anything below one of their paths (the deepest path
+	// 2. Your projects take what is theirs: anything below one of their paths (the deepest path
 	// wins), else a repo or folder named like them or one of their aliases. One group per stem for
 	// the rest; a generic name only with its siblings.
-	const configured = (context.products ?? []).map((product): Group => ({
-		stem: norm(product.name),
+	const configured = (context.projects ?? []).map((project): Group => ({
+		stem: norm(project.name),
 		units: [],
-		name: product.name,
+		name: project.name,
 		named: 'your settings',
 		merged: [],
-		configured: product
+		configured: project
 	}));
 	const claimOf = (path: string): Group | undefined => {
 		const byPath = configured
@@ -312,10 +312,10 @@ export function suggestProducts(
 		byStem.set(key, group);
 	}
 	let groups = [...configured, ...byStem.values()];
-	// 3. Names; your products keep theirs.
+	// 3. Names; your projects keep theirs.
 	for (const group of groups) if (!group.configured) Object.assign(group, nameOf(group));
 
-	// 4. Joins. Your products are never joined into another group.
+	// 4. Joins. Your projects are never joined into another group.
 	const commitsOf = (group: Group) => group.units.reduce((sum, unit) => sum + unit.commits, 0);
 	const busyness = (group: Group) => sessionsOf(group).size * 10 + commitsOf(group);
 	const join = (into: Group, from: Group, why: string) => {
@@ -323,7 +323,7 @@ export function suggestProducts(
 		into.merged.push(`${from.name} (${why})`, ...from.merged);
 		groups = groups.filter((group) => group !== from);
 	};
-	// A group whose name or stem is one of your products' names or aliases is that product.
+	// A group whose name or stem is one of your projects' names or aliases is that project.
 	for (const group of groups.filter((entry) => !entry.configured)) {
 		const owner = configured.find((mine) =>
 			namesOf(mine).some((name) => name === norm(group.name) || name === group.stem)
@@ -340,7 +340,7 @@ export function suggestProducts(
 		for (const other of same) join(group, other, 'same name');
 	}
 	// A container (step 5) joins nothing and nothing joins it.
-	// The whole folder name must be listed: `knowledge-cards` is a product, `knowledge` a container.
+	// The whole folder name must be listed: `knowledge-cards` is a project, `knowledge` a container.
 	const isContainer = (group: Group) =>
 		!group.configured &&
 		group.units.length > 0 &&
@@ -365,7 +365,7 @@ export function suggestProducts(
 		}
 		if (held.length && !group.configured) Object.assign(group, nameOf({ ...group, stem: norm(group.name) }));
 	}
-	// Your products are joined by sessions that use their name or an alias, however quiet they are.
+	// Your projects are joined by sessions that use their name or an alias, however quiet they are.
 	const joinShare = params.suggestJoinPercent / 100;
 	const callNames = (group: Group) =>
 		[group.name, ...(group.configured?.aliases ?? [])].filter((name) => norm(name).length >= 4);
@@ -384,7 +384,7 @@ export function suggestProducts(
 		}
 	}
 
-	// 5. Containers: a file written in one counts for the product a folder on its path names.
+	// 5. Containers: a file written in one counts for the project a folder on its path names.
 	const containers = groups.filter(isContainer);
 	const named = groups.filter(
 		(group) => Boolean(group.configured) || (!isContainer(group) && !GENERIC.has(norm(group.name)))
@@ -397,7 +397,7 @@ export function suggestProducts(
 			.filter((group) => names(group).some((name) => key === name || (name.length >= 4 && key.endsWith(name))))
 			.sort((left, right) => norm(right.name).length - norm(left.name).length)[0];
 	};
-	/** Where a file in a container goes: the shallowest folder on its path that names a product. */
+	/** Where a file in a container goes: the shallowest folder on its path that names a project. */
 	const destination = (container: string, path: string): { folder: string; group: Group } | undefined => {
 		const parts = relative(container, dirname(path)).split(sep).filter(Boolean);
 		for (const [depth, part] of parts.entries()) {
@@ -406,7 +406,7 @@ export function suggestProducts(
 		}
 		return undefined;
 	};
-	// Container → folder (relative, cut to UNCLAIMED_DEPTH) → writes no product claimed.
+	// Container → folder (relative, cut to UNCLAIMED_DEPTH) → writes no project claimed.
 	const unclaimed = new Map<Group, Map<string, number>>();
 	for (const container of containers) {
 		const left = new Map<string, number>();
@@ -459,7 +459,7 @@ export function suggestProducts(
 			.map(({ word }) => word);
 	};
 
-	// 6. Products, minor groups and clients.
+	// 6. Projects, minor groups and clients.
 	// The first folder below the scan root, unless the repo sits right in the root or it's an archive.
 	const clientOf = (path: string): string | undefined => {
 		const root = activity.roots.filter((dir) => inside(path, dir)).sort((left, right) => right.length - left.length)[0];
@@ -469,14 +469,14 @@ export function suggestProducts(
 	};
 	const clientsOf = (group: Group) =>
 		new Set(group.units.map((unit) => clientOf(unit.path)).filter((name): name is string => Boolean(name)));
-	// A folder that holds the repos of two or more other groups is an organisation, not a product.
-	const holdsProducts = (group: Group) =>
+	// A folder that holds the repos of two or more other groups is an organisation, not a project.
+	const holdsProjects = (group: Group) =>
 		group.units.every(
 			(unit) =>
 				groups.filter((other) => other !== group && other.units.some((theirs) => inside(theirs.path, unit.path)))
 					.length >= 2
 		);
-	const products: SuggestedProduct[] = [];
+	const projects: SuggestedProject[] = [];
 	const minor: Suggestion['minor'] = [];
 	for (const group of groups) {
 		const sessions = sessionsOf(group);
@@ -484,7 +484,7 @@ export function suggestProducts(
 		const folders = [...(group.configured?.paths ?? []), ...group.units.map((unit) => unit.path)];
 		const paths = [...new Set(folders.map((folder) => `${tilde(folder)}/**`))].sort();
 		if (isContainer(group)) {
-			const why = 'a container: files in its product folders count for those products; the rest stays with the client';
+			const why = 'a container: files in its project folders count for those projects; the rest stays with the client';
 			const client = clientOf(group.units[0]?.path ?? '');
 			const left = [...(unclaimed.get(group) ?? new Map<string, number>())]
 				.sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
@@ -500,9 +500,9 @@ export function suggestProducts(
 			});
 			continue;
 		}
-		// Your products are products, however little evidence they have.
-		if (!group.configured && holdsProducts(group)) {
-			minor.push({ name: group.name, paths, sessions: sessions.size, commits, why: 'holds several products' });
+		// Your projects are projects, however little evidence they have.
+		if (!group.configured && holdsProjects(group)) {
+			minor.push({ name: group.name, paths, sessions: sessions.size, commits, why: 'holds several projects' });
 			continue;
 		}
 		const little = sessions.size < params.suggestMinSessions && commits < params.suggestMinCommits;
@@ -521,7 +521,7 @@ export function suggestProducts(
 		].slice(0, SHOWN);
 		const clients = clientsOf(group);
 		const client = group.configured?.client ?? (clients.size === 1 ? [...clients][0] : undefined);
-		// `org` alone names nothing: `Lemontiger org`. Your products' names stay as you wrote them.
+		// `org` alone names nothing: `Lemontiger org`. Your projects' names stay as you wrote them.
 		const name = !group.configured && GENERIC.has(norm(group.name)) && client ? `${client} ${group.name}` : group.name;
 		const aliases = [
 			...new Set([
@@ -530,7 +530,7 @@ export function suggestProducts(
 				...[...terms.keys()].filter((word) => norm(word) === norm(group.name) && (terms.get(word) ?? 0) >= 2)
 			])
 		].filter((alias) => alias !== name);
-		products.push({
+		projects.push({
 			name,
 			...(client ? { client } : {}),
 			aliases,
@@ -560,9 +560,9 @@ export function suggestProducts(
 	// and commits, so they sort by commits when asked and by sessions otherwise.
 	const sort = context.sort ?? 'sessions';
 	const keys = [sort, ...SUGGEST_SORTS.filter((key) => key !== sort)];
-	const countOf = (evidence: SuggestedProduct['evidence'], key: SuggestSort) =>
+	const countOf = (evidence: SuggestedProject['evidence'], key: SuggestSort) =>
 		key === 'files' ? evidence.writes : evidence[key];
-	products.sort((left, right) => {
+	projects.sort((left, right) => {
 		for (const key of keys) {
 			const difference = countOf(right.evidence, key) - countOf(left.evidence, key);
 			if (difference) return difference;
@@ -575,15 +575,15 @@ export function suggestProducts(
 			: right.sessions - left.sessions || right.commits - left.commits
 	);
 	const clientNames = new Set(
-		products.map((product) => product.client).filter((name): name is string => Boolean(name))
+		projects.map((project) => project.client).filter((name): name is string => Boolean(name))
 	);
 	return {
-		note: 'A draft by tigergrid --suggest, guessed from your repos, titles and prompts: edit the names, paths and clients, and copy the products you keep into the settings file\'s "products". Products already there keep their names and clients. "evidence" and "minor" are for reading only.',
+		note: 'A draft by tigergrid --suggest, guessed from your repos, titles and prompts: edit the names, paths and clients, and copy the projects you keep into the settings file\'s "projects". Projects already there keep their names and clients. "evidence" and "minor" are for reading only.',
 		since,
 		until,
 		sort,
 		clients: [...clientNames].sort().map((name) => ({ name })),
-		products,
+		projects,
 		minor
 	};
 }

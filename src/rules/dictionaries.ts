@@ -57,12 +57,12 @@ export const LISTS: Readonly<Record<ListName, ListSpec>> = {
 			'worktree',
 			'worktrees'
 		],
-		meaning: 'Folder names that say nothing about the product: such a folder groups only with its siblings.'
+		meaning: 'Folder names that say nothing about the project: such a folder groups only with its siblings.'
 	},
 	containerNames: {
 		items: ['org', 'docs', 'doc', 'notes', 'wiki', 'handbook', 'knowledge', 'research'],
 		meaning:
-			'Names of repos that cover several products, like a company’s strategy or notes repo: their files count for the products their folders name.'
+			'Names of repos that cover several projects, like a company’s strategy or notes repo: their files count for the projects their folders name.'
 	},
 	stopWords: {
 		items: [
@@ -171,7 +171,7 @@ export const LISTS: Readonly<Record<ListName, ListSpec>> = {
 			'currently',
 			'proceed'
 		],
-		meaning: 'Common English words, never a product’s distinctive term.'
+		meaning: 'Common English words, never a project’s distinctive term.'
 	}
 };
 

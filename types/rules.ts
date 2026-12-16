@@ -48,7 +48,7 @@ export type RuleId =
 	| 'session.short-id'
 	| 'session.title'
 	| 'session.writes'
-	| 'suggest.product';
+	| 'suggest.project';
 
 /**
  * One rule: what the report prints for it, and the parameters and lists its statement names.

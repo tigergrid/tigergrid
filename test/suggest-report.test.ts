@@ -3,7 +3,7 @@ import { DEFAULT_PARAMS } from '../src/rules/params';
 import { suggestionReport } from '../src/suggest-report';
 import type { Suggestion } from '../types/suggest';
 
-// The Markdown report written next to the --suggest draft: overview, a section per product,
+// The Markdown report written next to the --suggest draft: overview, a section per project,
 // what wasn't suggested (with a container's unclaimed folders) and the rule with its parameters.
 
 const evidence = {
@@ -27,7 +27,7 @@ const draft: Suggestion = {
 	until: '2026-12-31',
 	sort: 'sessions',
 	clients: [{ name: 'acme' }],
-	products: [
+	projects: [
 		{ name: 'Flows', client: 'acme', aliases: ['flows', '02.TigerFlows'], paths: ['~/code/acme/flows/**'], evidence },
 		{
 			name: 'Side | project',
@@ -52,7 +52,7 @@ const draft: Suggestion = {
 			paths: ['~/code/acme/org/**'],
 			sessions: 2,
 			commits: 0,
-			why: 'a container: files in its product folders count for those products; the rest stays with the client',
+			why: 'a container: files in its project folders count for those projects; the rest stays with the client',
 			unclaimed: [{ folder: 'Strategy_26/03.Widgets', writes: 1 }]
 		}
 	]
@@ -64,24 +64,24 @@ const report = suggestionReport(draft, {
 });
 
 describe('suggestionReport', () => {
-	test('a header with the window, then an overview row per product linking to its section', () => {
+	test('a header with the window, then an overview row per project linking to its section', () => {
 		expect(report).toStartWith(
-			'# TigerGrid product suggestions\n\n**2026-11-01 – 2026-12-31** · generated 2026-12-10 by tigergrid 9.9.9'
+			'# TigerGrid project suggestions\n\n**2026-11-01 – 2026-12-31** · generated 2026-12-10 by tigergrid 9.9.9'
 		);
-		expect(report).toContain('2 products for 1 client, 1 group not suggested');
+		expect(report).toContain('2 projects for 1 client, 1 group not suggested');
 		expect(report).toContain('**All counts cover this window only** (9 weeks; `-w` widens it)');
 		expect(report).toContain('| Sessions ↓ |');
 		expect(report).toContain('Sorted by sessions, busiest first');
 		expect(report).toContain('| Tokens |');
 		expect(report).not.toContain('in window');
 		expect(report).toMatch(/\| +1 \| \[Flows\]\(#1-flows\) +\| acme +\| +3 \| +12 \| +1\.2M \| +2 \| +4 \| +1 \|/);
-		// A pipe in a name is escaped, and a product without a client shows a dash.
+		// A pipe in a name is escaped, and a project without a client shows a dash.
 		expect(report).toMatch(/\| +2 \| \[Side \\\| project\]\(#2-side--project\) +\| – +\|/);
 		expect(report).toContain('### 2. Side \\| project');
-		expect(report).toContain('**Clients:** `acme` (1 product)');
+		expect(report).toContain('**Clients:** `acme` (1 project)');
 	});
 
-	test('a product section has its naming, aliases, paths with evidence, titles and words', () => {
+	test('a project section has its naming, aliases, paths with evidence, titles and words', () => {
 		expect(report).toContain('### 1. Flows');
 		expect(report).toContain('3 sessions, 12 prompts, 1.2M fresh tokens, 2 files written, 4 commits.');
 		expect(report).toContain('**Aliases:** `flows`, `02.TigerFlows`');
@@ -100,7 +100,7 @@ describe('suggestionReport', () => {
 	});
 
 	test('the rule, and parameters changed in the settings file with their defaults', () => {
-		expect(report).toContain('- **Suggested products**: ');
+		expect(report).toContain('- **Suggested projects**: ');
 		expect(report).toContain('`suggestMinSessions` 3 sessions (settings file; default 2)');
 		expect(report).toContain('`suggestMinCommits` 5 commits · `suggestJoinPercent` 33 percent.');
 		expect(report).toEndWith('so read it before you share it.\n');

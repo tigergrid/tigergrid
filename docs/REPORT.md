@@ -10,7 +10,7 @@
 | `src/markdown.ts` | Writes the report's text |
 | `src/report.ts` (`writeMarkdown`) | Reads line counts, builds the report, writes the `.md` and its `.svg` |
 
-The grouping into projects is folder-based and meant for reading the report; it isn't a canonical definition of a project.
+The grouping into projects is folder-based and meant for reading the report; it isn't a canonical definition of a project. The `projects` named in the settings file are a separate grouping that only `--suggest` reads ([SUGGEST.md](SUGGEST.md)).
 
 ## 1. Data flow: from sources to the report
 

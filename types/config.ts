@@ -16,19 +16,21 @@ export interface Config {
 	codexDir?: string[];
 	/** Rule parameters to set instead of their defaults (`src/rules/params.ts`). */
 	rules?: RulesConfig;
-	/** Products you name yourself; `--suggest` keeps them and counts what matches them for them. */
-	products?: ConfiguredProduct[];
+	/** Projects you name yourself; `--suggest` keeps them and counts what matches them for them. */
+	projects?: ConfiguredProject[];
 }
 
 /**
- * A product in the settings file. Only the name is required: a repo or folder named like the
- * product or one of its aliases is counted for it, and so is anything below one of its paths.
+ * A project in the settings file: a name, a client and its repos or folders. The report's `Project`
+ * (`types/report.ts`) is another grouping, made from folders alone. Only the name is required: a
+ * repo or folder named like the project or one of its aliases is counted for it, and so is
+ * anything below one of its paths.
  */
-export interface ConfiguredProduct {
+export interface ConfiguredProject {
 	name: string;
 	/** Its client; else the one `--suggest` finds from its folders. */
 	client?: string;
-	/** Other names it goes or went by: folder names and earlier product names (`TigerTrack`). */
+	/** Other names it goes or went by: folder names and earlier project names (`TigerTrack`). */
 	aliases?: string[];
 	/** Folders, absolute once loaded; written `~/code/acme/flows` or `~/code/acme/flows/**`. */
 	paths?: string[];
