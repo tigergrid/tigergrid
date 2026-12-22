@@ -109,12 +109,11 @@ The plan is the two GitHub milestones, [First public release](https://github.com
 | Session → repository, branch and commit links | 🟡 | Sessions link to folder projects, and commits to sessions by time, in the report. Left: repository by canonical identity, branch from the transcript, commit by co-author trailer, branch and edited files, each with its evidence | [#17](https://github.com/tigergrid/tigergrid/issues/17) |
 | Active time | 🟡 | A session's active spans (split at `gapMinutes`) exist for commit linking. Left: the union across parallel sessions as active time, per day, repo and issue key, in the terminal, JSON and CSV | [#18](https://github.com/tigergrid/tigergrid/issues/18) |
 | Local history files | ⬜ | Append-only JSONL by month, schema version with migration, atomic writes and a lock; review decisions stored here | [#19](https://github.com/tigergrid/tigergrid/issues/19) |
-| TUI review screen | ⬜ | Accept, reject or reassign suggested links with the keyboard, open diffs with `git show`; decisions stored locally | [#20](https://github.com/tigergrid/tigergrid/issues/20) |
 | Demo dataset and `--help --json` | ⬜ | A built-in fictional dataset for new users, docs and recordings; the flag list as JSON for the CLI reference | [#21](https://github.com/tigergrid/tigergrid/issues/21) |
 | Docs site, `docs.tigergrid.dev` | 🟡 | Reference pages for the rules and source contracts render each release's `reference.json`. Left: guides for every feature, full-text search, CLI examples run against the demo dataset (#21) at build time (perhaps interactive), and a rebuild on every release | [#32](https://github.com/tigergrid/tigergrid/issues/32) |
 | Homebrew and Windows | ⬜ | A Homebrew tap updated on release; a Windows binary once tested in CI; release notes naming the commit | [#22](https://github.com/tigergrid/tigergrid/issues/22) |
 | Release workflow and install | ✅ | Shipped in v1.1.0 | [#5](https://github.com/tigergrid/tigergrid/issues/5) |
-| Interactive TUI | ✅ | Shipped; the review screen is #20 | [#8](https://github.com/tigergrid/tigergrid/issues/8) |
+| Interactive TUI | ✅ | Shipped | [#8](https://github.com/tigergrid/tigergrid/issues/8) |
 | Network test | ✅ | Shipped | [#15](https://github.com/tigergrid/tigergrid/issues/15) |
 
 The milestone [First public release](https://github.com/tigergrid/tigergrid/milestone/1) closes when every gate is met: the event export is the record and the daily views are computed from it; CI is green; a tagged release ships tested binaries and checksums; CSV export and source coverage are visible; the TUI works on real data; and the README alone gets someone from download to graph in under a minute.
