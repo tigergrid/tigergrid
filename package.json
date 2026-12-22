@@ -1,6 +1,6 @@
 {
 	"name": "tigergrid",
-	"version": "1.3.0",
+	"version": "1.4.1",
 	"description": "The parsers behind the TigerGrid graph: Claude Code, Codex and git history as per-day activity",
 	"license": "Apache-2.0",
 	"type": "module",
