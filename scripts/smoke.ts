@@ -73,7 +73,7 @@ const SVG_EXPECT = {
  * Called by: dockerAvailable, checkTarget, checkSvg, module top level.
  * Calls: Bun.spawnSync.
  */
-function exec(cmd: string[]): { code: number; stdout: string; stderr: string } {
+function exec(cmd: string[]): { code: number | null; stdout: string; stderr: string } {
 	const result = Bun.spawnSync(cmd, { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } });
 	return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }
